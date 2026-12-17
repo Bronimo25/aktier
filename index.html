@@ -290,7 +290,7 @@ const typ=(t,note)=>{const u=(t||'').toUpperCase();
 let period={from:null,to:null,label:'Hele perioden'};
 const inPeriod=d=>!d||((!period.from||d>=period.from)&&(!period.to||d<=period.to));
 function compute(opts={}){
-  const pos={},acc={},divByYear={},realByYear={},feeByYear={},bySec={},run={nd:0,div:0,real:0},S={};
+  const pos={},acc={},divByYear={},realByYear={},feeByYear={},bySec={},run={nd:0,div:0,real:0,cash:0,flow:0},S={};
   const A=id=>acc[id]||(acc[id]={deposits:0,withdrawals:0,transfers:0,realized:0,div:0,fees:0});
   const P=(t)=>{const key=t.account_id+'|'+(t.isin||t.security);return pos[key]||(pos[key]={account_id:t.account_id,isin:t.isin,name:t.security,qty:0,cost:0,lastPrice:null,lastDate:null})};
   const SC=t=>{const k=t.isin||t.security;return bySec[k]||(bySec[k]={isin:t.isin,name:t.security,div:0,real:0,bought:0,sold:0,trades:0,first:t.booking_date,last:t.booking_date})};
@@ -302,7 +302,8 @@ function compute(opts={}){
   const doOut=(t,p,q,day)=>{const avg=p.qty>0?p.cost/p.qty:0;const m=Math.min(q,p.qty);pool[day]=(pool[day]||0)+avg*m;p.qty-=m;p.cost-=avg*m;if(p.qty<1e-9){p.qty=0;p.cost=0}};
   const step=t=>{
     const ty=typ(t.tx_type,t.note),a=A(t.account_id),inR=inPeriod(t.booking_date),f=inR?a:{},amt=+t.amount||0,q=Math.abs(+t.quantity||0),day=t.account_id+'|'+t.booking_date,y=(t.booking_date||'').slice(0,4);
-    if(ty==='dep'){run.nd+=amt;if(inR)f.deposits+=amt}else if(ty==='wd'){run.nd+=amt;if(inR)f.withdrawals+=-amt}else if(ty==='xfer'){if(inR)f.transfers+=amt}
+    run.cash+=amt;
+    if(ty==='dep'){run.nd+=amt;run.flow+=amt;if(inR)f.deposits+=amt}else if(ty==='wd'){run.nd+=amt;run.flow+=amt;if(inR)f.withdrawals+=-amt}else if(ty==='xfer'){run.flow+=amt;if(inR)f.transfers+=amt}
     else if(ty==='fee'){if(inR){f.fees+=amt;feeByYear[y]=(feeByYear[y]||0)+amt}}
     else if(ty==='div'){run.div+=amt;if(t.isin||t.security){const sc=SC(t);sc.div+=amt;sc.last=t.booking_date}if(inR){f.div+=amt;divByYear[y]=(divByYear[y]||0)+amt}}
     else if(ty==='out'&&q){const p=P(t);if(q>p.qty+1e-9&&!t._late){(late[t.booking_date]=late[t.booking_date]||[]).push(t);return}doOut(t,p,q,day)}
@@ -319,7 +320,7 @@ function compute(opts={}){
   const lastT={};
   const snap=t=>{const m=(t.booking_date||'').slice(0,7);if(!m)return;let cost=0;const qty={};
     Object.values(pos).forEach(p=>{cost+=p.cost;if(p.isin&&p.qty>1e-9){qty[p.isin]=(qty[p.isin]||0)+p.qty;if(p.lastPrice!=null)lastT[p.isin]=p.lastPrice}});
-    S[m]={cost,nd:run.nd,div:run.div,real:run.real,qty,last:{...lastT}}};
+    S[m]={cost,nd:run.nd,div:run.div,real:run.real,cash:run.cash,flow:run.flow,qty,last:{...lastT}}};
   list.forEach(t=>{step(t);snap(t)});
   Object.values(late).flat().forEach(t=>{const p=P(t);doOut(t,p,Math.abs(+t.quantity||0),t.account_id+'|'+t.booking_date)});
   const holdings=Object.values(pos).filter(p=>p.qty>1e-9&&p.isin&&(p.cost>0.5||(secs[p.isin]||{}).price!=null)).map(p=>{
@@ -331,10 +332,16 @@ function compute(opts={}){
   if(months.length){let[y,m]=months[0].split('-').map(Number);const now=new Date(),ey=now.getFullYear(),em=now.getMonth()+1;let cur=S[months[0]];
     while(y<ey||(y===ey&&m<=em)){const key=y+'-'+String(m).padStart(2,'0');if(S[key])cur=S[key];let value=0,qsum=0;
       for(const[isin,q]of Object.entries(cur.qty)){value+=q*priceAt(isin,key+'-31',cur.last[isin]);qsum+=q}
-      series.push({m:key,cost:cur.cost,netDep:cur.nd,div:cur.div,real:cur.real,value,qty:qsum});m++;if(m>12){m=1;y++}}
+      series.push({m:key,cost:cur.cost,netDep:cur.nd,div:cur.div,real:cur.real,cash:cur.cash,flow:cur.flow,value,qty:qsum});m++;if(m>12){m=1;y++}}
     if(series.length)series[series.length-1].value=holdings.reduce((x,h)=>x+h.value,0)}
   return{holdings,acc,divByYear,realByYear,feeByYear,bySec,series}}
 
+function periodReturn(ser){
+  const inP=ser.filter(s=>inMonth(s.m));if(!inP.length)return null;
+  const prev=ser[ser.indexOf(inP[0])-1]||null;
+  let gain=0,tw=1,prevW=prev?prev.value+prev.cash:0,prevF=prev?prev.flow:0;
+  for(const s of inP){const W=s.value+s.cash,F=s.flow-prevF,g=W-prevW-F,den=prevW+F/2;gain+=g;if(den>1)tw*=1+g/den;prevW=W;prevF=s.flow}
+  return{gain,twr:tw-1}}
 /* ---------- Visning ---------- */
 const accName=id=>(accounts.find(a=>a.id===id)||{name:'(ukendt konto)'}).name;
 const accType=id=>(accounts.find(a=>a.id===id)||{}).account_type;
@@ -356,18 +363,19 @@ function renderAll(){
   const sum=k=>Object.values(acc).reduce((s,a)=>s+(a[k]||0),0);
   const value=sum('value'),cost=sum('cost'),realized=sum('realized'),div=sum('div'),fees=sum('fees');
   const periodOn=!!(period.from||period.to);
-  const total=periodOn?realized+div+fees:value-cost+realized+div+fees;
+  const pr=periodOn?periodReturn(R.series):null;
+  const total=periodOn?(pr?pr.gain:realized+div+fees):value-cost+realized+div+fees;
   const chip=(n,t)=>`<span class="chip ${n>0?'':n<0?'neg':'mut'}">${t}</span>`;
   const unreal=value-cost;
   $('kpis').innerHTML=[
     ['Markedsværdi',kr(value),cost?chip(unreal,(unreal>=0?'▲ ':'▼ ')+pct(unreal/cost)):'',''],
-    [periodOn?'Afkast i perioden':'Samlet afkast',kr(total),periodOn?'<span class="chip mut">realiseret + udbytte − gebyrer</span>':(cost?chip(total,pct(total/cost)):''),cls(total)],
+    [periodOn?'Afkast i perioden':'Samlet afkast',kr(total),periodOn?(pr?chip(pr.twr,'Tidsvægtet '+pct(pr.twr)):''):(cost?chip(total,pct(total/cost)):''),cls(total)],
     ['Realiseret',kr(realized),'',cls(realized)],
     ['Udbytter (netto)',kr(div),'',cls(div)],
     ['Nettoindskud',kr(sum('deposits')-sum('withdrawals')),`<span class="chip mut">Anskaffelse ${kr(cost)}</span>`,''],
     ['Gebyrer og skat',kr(fees),'',cls(fees)]]
     .map(([l,v,c,k])=>`<div class="card"><div class="l">${l}</div><div class="v ${k}">${v}${c}</div></div>`).join('');
-  $('periodNote').textContent=periodOn?`Periode: ${period.label}. Realiseret, udbytter, gebyrer og indskud er kun for perioden. Markedsværdi og beholdning er altid nuværende stand.`:'';
+  $('periodNote').textContent=periodOn?`Periode: ${period.label}. Afkast i perioden = ændring i samlet værdi (papirer + kontanter) minus indbetalinger, dvs. inkl. kursudvikling, udbytter og gebyrer; procenten er tidsvægtet pr. måned. Realiseret, udbytter, gebyrer og indskud er kun for perioden. Markedsværdi og beholdning er nuværende stand.${Object.keys(hist).length?'':' Kurshistorik mangler: tryk «Opdater kurser» under Beholdning, ellers undervurderes kursudviklingen.'}`:'';
   const hr=new Date().getHours();$('hello').textContent=(hr<5?'Godnat':hr<10?'Godmorgen':hr<17?'Goddag':'Godaften');
   const attn=(placement(holdings).match(/class="tip (bad|warn)"/g)||[]).length;
   $('attN').textContent=attn?attn+' åbne':'alt ok';
