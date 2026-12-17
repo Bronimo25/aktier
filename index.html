@@ -109,11 +109,12 @@ a{color:var(--accent)}
 <button data-t="import"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/></svg>Import</button>
 <button data-t="setup"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2-1.2L14 3h-4l-.6 2.7a7 7 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2 1.2L10 21h4l.6-2.7a7 7 0 0 0 2-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg>Konti &amp; værdipapirer</button>
 </div></aside>
-<main><div class="top"><div class="crumb">Aktier / <b id="crumb">Overblik</b></div><button class="secondary" id="logoutBtn">Log ud</button></div>
+<main><div class="top"><div class="crumb">Aktier / <b id="crumb">Overblik</b></div><div class="row" style="margin:0"><select id="period"></select><input type="date" id="pFrom" style="display:none"><input type="date" id="pTo" style="display:none"><button class="secondary" id="logoutBtn">Log ud</button></div></div>
 <div class="content">
 <div class="panel active" id="p-overblik">
   <h1 class="hello" id="hello">Goddag</h1><p class="sub" id="status">Henter data…</p>
   <div class="cards" id="kpis"></div>
+  <p class="muted" id="periodNote" style="margin:-.6rem 0 1.4rem"></p>
   <div class="box"><h2>Kræver opmærksomhed <span class="chip amb" id="attN"></span></h2><div id="attention"></div></div>
   <div class="grid2">
     <div class="box"><h2>Markedsværdi pr. konto</h2><div class="chartbox"><canvas id="chAcc"></canvas></div></div>
@@ -225,11 +226,30 @@ async function reload(){
     accounts=await fetchAll('aktie_accounts','created_at');
     secs=Object.fromEntries((await fetchAll('aktie_securities','isin')).map(s=>[s.isin,s]));
     txs=await fetchAll('aktie_transactions','booking_date');
-    $('status').textContent=`${txs.length} transaktioner · ${accounts.length} konti`;
+    $('status').textContent=`${txs.length} transaktioner · ${accounts.length} konti`;buildPeriod();
   }catch(e){console.error(e);$('status').textContent='Kunne ikke hente data: '+e.message}
   renderAll();
 }
 
+
+function buildPeriod(){
+  const ys=[...new Set(txs.map(t=>(t.booking_date||'').slice(0,4)).filter(Boolean))].sort().reverse();
+  const cur=new Date().getFullYear();
+  const opts=[['all','Hele perioden'],['ytd','I år'],['12m','Seneste 12 mdr.'],...ys.map(y=>['y'+y,y]),['custom','Valgfri periode …']];
+  const sel=$('period'),prev=sel.value||localStorage.getItem('aktier.period')||'all';
+  sel.innerHTML=opts.map(([v,l])=>`<option value="${v}">${l}</option>`).join('');
+  sel.value=opts.some(o=>o[0]===prev)?prev:'all';applyPeriod(false)}
+function applyPeriod(render=true){
+  const v=$('period').value,now=new Date(),iso=d=>d.toISOString().slice(0,10),yr=now.getFullYear();
+  $('pFrom').style.display=$('pTo').style.display=v==='custom'?'':'none';
+  if(v==='all')period={from:null,to:null,label:'Hele perioden'};
+  else if(v==='ytd')period={from:yr+'-01-01',to:null,label:'I år'};
+  else if(v==='12m'){const d=new Date(now);d.setFullYear(yr-1);period={from:iso(d),to:null,label:'Seneste 12 mdr.'}}
+  else if(v==='custom')period={from:$('pFrom').value||null,to:$('pTo').value||null,label:`${$('pFrom').value||'start'} – ${$('pTo').value||'nu'}`};
+  else period={from:v.slice(1)+'-01-01',to:v.slice(1)+'-12-31',label:v.slice(1)};
+  try{localStorage.setItem('aktier.period',v)}catch{}
+  if(render)renderAll()}
+['period','pFrom','pTo'].forEach(i=>$(i).addEventListener('change',()=>applyPeriod()));
 /* ---------- Beregninger ---------- */
 const typ=(t,note)=>{const u=(t||'').toUpperCase();
   if(u.includes('INDSÆTTELSE')||u.includes('HÆVNING'))return/^internal/i.test(note||'')?'xfer':(u.includes('HÆVNING')?'wd':'dep');
@@ -238,6 +258,8 @@ const typ=(t,note)=>{const u=(t||'').toUpperCase();
   if(u.includes('LIKVID'))return'other';
   if(u.includes('INDLÆG'))return'in';if(u.includes('OVERF')||u.includes('UDTRÆK'))return'out';
   if(u.includes('AFGIFT')||u.includes('GEBYR')||u.includes('KURTAGE')||u.includes('RENTE')||u.includes('SKAT'))return'fee';return'other'};
+let period={from:null,to:null,label:'Hele perioden'};
+const inPeriod=d=>!d||((!period.from||d>=period.from)&&(!period.to||d<=period.to));
 function compute(){
   const pos={};const acc={};const divByYear={};
   const A=id=>acc[id]||(acc[id]={deposits:0,withdrawals:0,transfers:0,realized:0,div:0,fees:0});
@@ -249,10 +271,10 @@ function compute(){
   const pool={},late={};
   const doOut=(t,p,q,day)=>{const avg=p.qty>0?p.cost/p.qty:0;const m=Math.min(q,p.qty);pool[day]=(pool[day]||0)+avg*m;p.qty-=m;p.cost-=avg*m;if(p.qty<1e-9){p.qty=0;p.cost=0}};
   list.forEach(t=>{
-    const ty=typ(t.tx_type,t.note),a=A(t.account_id),amt=+t.amount||0,q=Math.abs(+t.quantity||0),day=t.account_id+'|'+t.booking_date;
-    if(ty==='dep')a.deposits+=amt;else if(ty==='wd')a.withdrawals+=-amt;else if(ty==='xfer')a.transfers+=amt;
-    else if(ty==='fee')a.fees+=amt;
-    else if(ty==='div'){a.div+=amt;const y=(t.booking_date||'').slice(0,4);divByYear[y]=(divByYear[y]||0)+amt}
+    const ty=typ(t.tx_type,t.note),a=A(t.account_id),inR=inPeriod(t.booking_date),f=inR?a:{},amt=+t.amount||0,q=Math.abs(+t.quantity||0),day=t.account_id+'|'+t.booking_date;
+    if(ty==='dep'){if(inR)f.deposits+=amt}else if(ty==='wd'){if(inR)f.withdrawals+=-amt}else if(ty==='xfer'){if(inR)f.transfers+=amt}
+    else if(ty==='fee'){if(inR)f.fees+=amt}
+    else if(ty==='div'){if(inR){f.div+=amt;const y=(t.booking_date||'').slice(0,4);divByYear[y]=(divByYear[y]||0)+amt}}
     else if(ty==='out'&&q){const p=P(t);if(q>p.qty+1e-9&&!t._late){(late[t.booking_date]=late[t.booking_date]||[]).push(t);return}doOut(t,p,q,day)}
     else if(ty==='in'&&q){const p=P(t);const share=inQty[day]?q/inQty[day]:0;p.qty+=q;p.cost+=(pool[day]||0)*share}
     else if((ty==='buy'||ty==='sell')&&(t.isin||t.security)){
@@ -260,7 +282,7 @@ function compute(){
       if(q){p.lastPrice=Math.abs(amt)/q;p.lastDate=t.booking_date}
       if(ty==='buy'){p.qty+=q;p.cost+=Math.abs(amt)}
       else{const avg=p.qty>0?p.cost/p.qty:0;const sold=Math.min(q,p.qty);
-        a.realized+=(t.result!=null?+t.result:Math.abs(amt)-avg*sold);p.qty-=sold;p.cost-=avg*sold;if(p.qty<1e-9){p.qty=0;p.cost=0}}
+        if(inR)f.realized+=(t.result!=null?+t.result:Math.abs(amt)-avg*sold);p.qty-=sold;p.cost-=avg*sold;if(p.qty<1e-9){p.qty=0;p.cost=0}}
     }
   });
   Object.values(late).flat().forEach(t=>{const p=P(t);doOut(t,p,Math.abs(+t.quantity||0),t.account_id+'|'+t.booking_date)});
@@ -290,24 +312,26 @@ function renderAll(){
   const{holdings,acc,divByYear}=compute();
   const sum=k=>Object.values(acc).reduce((s,a)=>s+(a[k]||0),0);
   const value=sum('value'),cost=sum('cost'),realized=sum('realized'),div=sum('div'),fees=sum('fees');
-  const total=value-cost+realized+div+fees;
+  const periodOn=!!(period.from||period.to);
+  const total=periodOn?realized+div+fees:value-cost+realized+div+fees;
   const chip=(n,t)=>`<span class="chip ${n>0?'':n<0?'neg':'mut'}">${t}</span>`;
   const unreal=value-cost;
   $('kpis').innerHTML=[
     ['Markedsværdi',kr(value),cost?chip(unreal,(unreal>=0?'▲ ':'▼ ')+pct(unreal/cost)):'',''],
-    ['Samlet afkast',kr(total),cost?chip(total,pct(total/cost)):'',cls(total)],
+    [periodOn?'Afkast i perioden':'Samlet afkast',kr(total),periodOn?'<span class="chip mut">realiseret + udbytte − gebyrer</span>':(cost?chip(total,pct(total/cost)):''),cls(total)],
     ['Realiseret',kr(realized),'',cls(realized)],
     ['Udbytter (netto)',kr(div),'',cls(div)],
     ['Nettoindskud',kr(sum('deposits')-sum('withdrawals')),`<span class="chip mut">Anskaffelse ${kr(cost)}</span>`,''],
     ['Gebyrer og skat',kr(fees),'',cls(fees)]]
     .map(([l,v,c,k])=>`<div class="card"><div class="l">${l}</div><div class="v ${k}">${v}${c}</div></div>`).join('');
+  $('periodNote').textContent=periodOn?`Periode: ${period.label}. Realiseret, udbytter, gebyrer og indskud er kun for perioden. Markedsværdi og beholdning er altid nuværende stand.`:'';
   const hr=new Date().getHours();$('hello').textContent=(hr<5?'Godnat':hr<10?'Godmorgen':hr<17?'Goddag':'Godaften');
   const attn=(placement(holdings).match(/class="tip (bad|warn)"/g)||[]).length;
   $('attN').textContent=attn?attn+' åbne':'alt ok';
   $('attention').innerHTML=placement(holdings);
   // konti
-  const rows=accounts.map(a=>{const x=acc[a.id]||{};const g=(x.value||0)-(x.cost||0)+(x.realized||0)+(x.div||0)+(x.fees||0);
-    return`<tr><td>${esc(a.name)}</td><td>${ACC_TYPES[a.account_type]}</td><td class="n">${kr(x.value||0)}</td><td class="n">${kr(x.cost||0)}</td><td class="n ${cls(g)}">${kr(g)}</td><td class="n ${cls(g)}">${x.cost?pct(g/x.cost):'–'}</td></tr>`}).join('');
+  const rows=accounts.map(a=>{const x=acc[a.id]||{};const g=(periodOn?0:(x.value||0)-(x.cost||0))+(x.realized||0)+(x.div||0)+(x.fees||0);
+    return`<tr><td>${esc(a.name)}</td><td>${ACC_TYPES[a.account_type]}</td><td class="n">${kr(x.value||0)}</td><td class="n">${kr(x.cost||0)}</td><td class="n ${cls(g)}">${kr(g)}</td><td class="n ${cls(g)}">${x.cost&&!periodOn?pct(g/x.cost):'–'}</td></tr>`}).join('');
   $('accTable').innerHTML=accounts.length?`<table><tr><th>Konto</th><th>Type</th><th class="n">Værdi</th><th class="n">Anskaffelse</th><th class="n">Afkast</th><th class="n">%</th></tr>${rows}</table>`:'<p class="muted">Ingen konti endnu – tilføj dem under «Konti &amp; værdipapirer» og importér transaktioner.</p>';
   chart('chAcc','doughnut',accounts.map(a=>a.name),accounts.map(a=>(acc[a.id]||{}).value||0));
   const ys=Object.keys(divByYear).sort();chart('chDiv','bar',ys,ys.map(y=>Math.round(divByYear[y])));
