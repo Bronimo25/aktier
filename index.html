@@ -117,6 +117,8 @@ a{color:var(--accent)}
   <h1 class="hello" id="hello">Goddag</h1><p class="sub" id="status">Henter data…</p>
   <div class="cards" id="kpis"></div>
   <p class="muted" id="periodNote" style="margin:-.6rem 0 1.4rem"></p>
+  <div class="box" id="aiBox"><div class="row" style="justify-content:space-between;margin-top:0"><h2 style="margin:0">AI-analyse af porteføljen</h2><button id="aiBtn">Analysér portefølje</button></div>
+    <p class="muted">Sender kun et resumé (papirer, værdi, fordeling og kontotyper) til Claude, ingen transaktioner, konto- eller personnavne. Forslagene er input til overvejelse, ikke personlig rådgivning.</p><div id="aiOut"></div></div>
   <div class="box"><h2>Kræver opmærksomhed <span class="chip amb" id="attN"></span></h2><div id="attention"></div></div>
   <div class="grid2">
     <div class="box"><h2>Markedsværdi pr. konto</h2><div class="chartbox"><canvas id="chAcc"></canvas></div></div>
@@ -583,6 +585,34 @@ function renderDetail(){
   }
   $('backBtn').onclick=()=>document.querySelector(`#tabs [data-t="${detail.kind==='acc'?'konti':'vp'}"]`).click()}
 function holdTbl(hs){return hs.length?'<div class="scroll"><table><tr><th>Værdipapir</th><th>Konto</th><th class="n">Antal</th><th class="n">Kurs</th><th class="n">Værdi</th><th class="n">Anskaffelse</th><th class="n">Gevinst</th><th class="n">%</th></tr>'+[...hs].sort((a,b)=>b.value-a.value).map(h=>`<tr data-open="sec:${esc(h.isin)}" style="cursor:pointer"><td>${esc(h.name)}<div class="muted">${esc(h.ticker)}</div></td><td>${esc(accName(h.account_id))}</td><td class="n">${fmt(h.qty,2)}</td><td class="n">${fmt(h.price,2)}</td><td class="n">${kr(h.value)}</td><td class="n">${kr(h.cost)}</td><td class="n ${cls(h.gain)}">${kr(h.gain)}</td><td class="n ${cls(h.gain)}">${h.cost?pct(h.gain/h.cost):'–'}</td></tr>`).join('')+'</table></div>':'<p class="muted">Ingen beholdning.</p>'}
+
+
+/* ---------- AI-analyse ---------- */
+function aiSummary(){
+  const R=compute(),hs=R.holdings,total=hs.reduce((s,h)=>s+h.value,0)||1;
+  const m={};hs.forEach(h=>{const o=m[h.isin]||(m[h.isin]={navn:h.name,type:KINDS[h.sec.kind]||'ukendt',region:h.sec.region||'ukendt',udbytteform:h.sec.distribution||'ukendt',ter_pct:h.sec.ter??null,vaerdi:0,anskaffelse:0,pr_kontotype:{}});
+    o.vaerdi+=h.value;o.anskaffelse+=h.cost;const t=ACC_TYPES[accType(h.account_id)]||'Ukendt';o.pr_kontotype[t]=(o.pr_kontotype[t]||0)+Math.round(h.value)});
+  const pos=Object.values(m).sort((a,b)=>b.vaerdi-a.vaerdi).slice(0,40).map(o=>({...o,vaerdi:Math.round(o.vaerdi),andel_pct:+(o.vaerdi/total*100).toFixed(1),afkast_pct:o.anskaffelse?+((o.vaerdi/o.anskaffelse-1)*100).toFixed(1):null,anskaffelse:undefined}));
+  const types={};hs.forEach(h=>{const t=ACC_TYPES[accType(h.account_id)]||'Ukendt';types[t]=(types[t]||0)+Math.round(h.value)});
+  const sum=k=>Object.values(R.acc).reduce((s,a)=>s+(a[k]||0),0);
+  return{samlet_vaerdi:Math.round(total),antal_papirer:pos.length,positioner:pos,vaerdi_pr_kontotype:types,realiseret_i_alt:Math.round(sum('realized')),udbytter_i_alt:Math.round(sum('div')),gebyrer_og_skat_i_alt:Math.round(sum('fees'))}}
+function showAI(r,ts){
+  const li=a=>(a||[]).map(x=>`<li>${esc(x)}</li>`).join('');
+  $('aiOut').innerHTML=`<p>${esc(r.resume||'')}</p><div class="grid2" style="margin:1rem 0"><div><b>Fordeling</b><ul>${li(r.fordeling)}</ul></div><div><b>Risici</b><ul>${li(r.risici)}</ul></div></div>`+
+   (r.forslag||[]).map(f=>`<div class="tip ${f.prioritet==='høj'?'bad':f.prioritet==='mellem'?'warn':''}"><div><b>${esc(f.titel)} <span class="chip mut">${esc(f.prioritet||'')}</span></b>${esc(f.begrundelse)}</div></div>`).join('')+
+   `<p class="muted">Genereret ${esc(ts)} af Claude ud fra et resumé. Ikke personlig rådgivning, og kurs- og skattetal er fra appen.</p>`}
+try{const c=JSON.parse(localStorage.getItem('aktier.ai')||'null');if(c)showAI(c.r,c.ts)}catch{}
+$('aiBtn').onclick=async()=>{
+  const b=$('aiBtn');b.disabled=true;$('aiOut').innerHTML='<p class="muted">Analyserer …</p>';
+  try{
+    const{data,error}=await sb.functions.invoke('aktie-analyse',{body:{summary:aiSummary()}});
+    if(error)throw error;
+    if(data.error==='no_key')$('aiOut').innerHTML='<div class="tip warn"><div><b>API-nøgle mangler</b>Læg din Anthropic API-nøgle ind som secret <code>ANTHROPIC_API_KEY</code> i Supabase (Edge Functions → Secrets), og prøv igen.</div></div>';
+    else if(data.error==='anthropic')$('aiOut').innerHTML=`<div class="tip bad"><div><b>Claude API fejlede (${esc(data.status)})</b>${esc(data.message||'')}</div></div>`;
+    else if(data.error)throw new Error(data.error);
+    else{const ts=new Date().toLocaleString('da-DK');showAI(data.result,ts);try{localStorage.setItem('aktier.ai',JSON.stringify({r:data.result,ts}))}catch{}}
+  }catch(e){$('aiOut').innerHTML=`<div class="tip bad"><div><b>Kunne ikke lave analysen</b>${esc(e.message||e)}</div></div>`}
+  b.disabled=false};
 
 $('refreshPrices').onclick=async()=>{
   const isins=[...new Set(compute().holdings.map(h=>h.isin))];if(!isins.length)return;
