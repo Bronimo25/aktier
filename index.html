@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="bronimo-settings.js" data-default-theme="dark"></script>
 <title>Aktie command center</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#D97757">
@@ -14,45 +15,73 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="passkey.js"></script>
 <style>
-:root{--bg:#F7F5F0;--bg-alt:#fff;--ink:#30302E;--muted:#87837A;--accent:#D97757;--accent-hover:#C7663F;--accent-soft:#F3E3DA;--pos:#4F7A3E;--neg:#C0492B;--line:#E8E4DA;--warn:#B7791F;--shadow:0 1px 2px rgba(48,48,46,.06),0 4px 14px rgba(48,48,46,.05);color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#262624;--bg-alt:#30302E;--ink:#F5F4ED;--muted:#A19C8F;--accent:#E08A6B;--accent-hover:#E8A186;--accent-soft:#4A362E;--pos:#8FAF7C;--neg:#E08A6B;--line:#42413D;--warn:#E3B05C;--shadow:0 1px 2px rgba(0,0,0,.35);color-scheme:dark}}
+:root{--bg:#04070e;--side:#060a14;--panel:#0b1220;--panel2:#0f1829;--line:#17223a;--ink:#eef2f9;--muted:#8793aa;--accent:#1fd89a;--accent-ink:#04120d;--amber:#f5b942;--red:#ff5d5d;--blue:#5b9dff;--neg:#ff6b6b;--frame:#434d5f;--hover:#0c1424;--field:#08101d;--tipbg:#0a1120;--tiptext:#c3cce0;--th:#66738d;--chipbg:#141e33;--bdr2:#243252;--navtxt:#aab4c8;--lbl:#b4bfd3;--shadow:0 30px 80px rgba(0,0,0,.45);color-scheme:dark}
+:root[data-theme="light"]{--bg:#f4f6fa;--side:#fff;--panel:#fff;--panel2:#fbfcfe;--line:#e3e8f1;--ink:#121a2b;--muted:#667087;--neg:#d93f3f;--amber:#c98a0c;--frame:#dfe5ef;--hover:#eef2f8;--field:#f4f6fa;--tipbg:#f7f9fc;--tiptext:#3b465c;--th:#8a94a8;--chipbg:#eaeef5;--bdr2:#d3dae8;--navtxt:#4c5870;--lbl:#4c5870;--shadow:0 30px 80px rgba(40,60,100,.18);color-scheme:light}
+:root{--accent-soft:color-mix(in srgb,var(--accent) 14%,transparent);--pos:var(--accent)}
+:root[data-theme="light"]{--pos:color-mix(in srgb,var(--accent) 72%,#000)}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,sans-serif;padding-bottom:4rem}
-.wrap{max-width:1200px;margin:0 auto;padding:0 1.25rem}
-header{border-bottom:1px solid var(--line);padding:1.6rem 0 1.2rem}
-header .wrap{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}
-h1{font-family:'Source Serif 4',serif;font-size:1.7rem;margin:0}
-h2{font-family:'Source Serif 4',serif;font-size:1.15rem;margin:0 0 .8rem}
-.sub{color:var(--muted);font-size:.85rem;margin:.2rem 0 0}
-nav{display:flex;flex-wrap:wrap;gap:.35rem;padding:1rem 0}
-nav button{background:transparent;color:var(--muted);border:none;border-radius:999px;padding:.5rem 1rem;font-weight:500}
-nav button.active{background:var(--accent);color:#fff;font-weight:600}
-button{font:inherit;font-size:.86rem;font-weight:500;border-radius:10px;padding:.55rem 1rem;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:#fff}
-button.secondary{background:transparent;color:var(--ink);border-color:var(--line)}
-button:hover{filter:brightness(.95)}
+body{margin:0;background:var(--frame);color:var(--ink);font-family:Inter,system-ui,sans-serif;font-size:15px}
+.shell{display:grid;grid-template-columns:270px 1fr;max-width:1500px;margin:0 auto;min-height:100vh;background:var(--bg)}
+@media(min-width:1100px){body{padding:28px}.shell{min-height:calc(100vh - 56px);border-radius:28px;overflow:hidden;box-shadow:var(--shadow)}}
+.side{background:var(--side);border-right:1px solid var(--line);padding:26px 20px;display:flex;flex-direction:column;gap:4px}
+.brand{display:flex;align-items:center;gap:12px;font-size:1.5rem;font-weight:600;margin:0 6px 22px;letter-spacing:-.01em}
+.brand .mark{width:38px;height:38px;border-radius:12px;background:var(--accent);display:grid;place-items:center}
+.brand .mark i{width:18px;height:10px;border-radius:6px;background:#04120d;display:block;position:relative}
+.brand .mark i:after{content:"";position:absolute;right:2px;top:2px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.sec{font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;color:var(--th);margin:18px 10px 6px}
+#tabs{display:flex;flex-direction:column;gap:3px}
+#tabs button{display:flex;align-items:center;gap:13px;width:100%;text-align:left;background:transparent;color:var(--navtxt);border:none;border-radius:14px;padding:.72rem .9rem;font-size:.95rem;font-weight:500;cursor:pointer}
+#tabs button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#tabs button:hover{background:var(--hover);color:var(--ink)}
+#tabs button.active{background:var(--accent-soft);color:var(--accent)}
+main{min-width:0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:22px 34px;border-bottom:1px solid var(--line)}
+.crumb{color:var(--muted)}.crumb b{color:var(--ink);font-weight:500}
+.content{padding:30px 34px 60px}
+.hello{font-size:2.1rem;font-weight:600;letter-spacing:-.02em;margin:0}
+.sub{color:var(--muted);font-size:.9rem;margin:.55rem 0 1.6rem}
+.sub:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:.6rem}
+h2{font-size:1.35rem;font-weight:600;letter-spacing:-.01em;margin:0 0 1rem}
+button{font:inherit;font-size:.9rem;font-weight:600;border-radius:14px;padding:.7rem 1.2rem;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink)}
+button.secondary{background:transparent;color:var(--ink);border-color:var(--bdr2);font-weight:500}
+button:hover{filter:brightness(1.08)}
+button:disabled{opacity:.5}
 .panel{display:none}.panel.active{display:block}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.9rem;margin-bottom:1.5rem}
-.card,.box{background:var(--bg-alt);border:1px solid var(--line);border-radius:14px;padding:1rem 1.1rem;box-shadow:var(--shadow)}
-.card .l{font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-.card .v{font-family:'IBM Plex Mono',monospace;font-size:1.35rem;font-weight:600;margin-top:.3rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin-bottom:22px}
+.card,.box{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:26px;padding:22px 24px}
+.card .l{color:var(--lbl);font-size:.95rem}
+.card .v{font-size:2.15rem;font-weight:600;letter-spacing:-.02em;margin-top:.7rem;display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}
+.chip{font-size:.78rem;font-weight:600;padding:.32rem .7rem;border-radius:999px;letter-spacing:0;background:var(--accent-soft);color:var(--pos)}
+.chip.neg{background:rgba(255,93,93,.14);color:var(--neg)}.chip.amb{background:rgba(245,185,66,.14);color:var(--amber)}.chip.mut{background:var(--chipbg);color:var(--muted)}
 .pos{color:var(--pos)}.neg{color:var(--neg)}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1rem;margin-bottom:1.5rem}
-.box{margin-bottom:1rem}
-table{width:100%;border-collapse:collapse;font-size:.85rem}
-th,td{padding:.5rem .55rem;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
-th{font-size:.68rem;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
-td.n,th.n{text-align:right;font-family:'IBM Plex Mono',monospace}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;margin-bottom:22px}
+.box{margin-bottom:22px}.grid2 .box{margin-bottom:0}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th,td{padding:.8rem .7rem;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+tr:last-child td{border-bottom:none}
+th{font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--th);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .scroll{overflow-x:auto}
-input,select{font:inherit;font-size:.85rem;padding:.45rem .6rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
-.tip{border-left:4px solid var(--accent);background:var(--accent-soft);border-radius:8px;padding:.7rem .9rem;margin:.6rem 0;font-size:.88rem}
-.tip.ok{border-color:var(--pos)}.tip.warn{border-color:var(--warn)}.tip.bad{border-color:var(--neg)}
-.tip b{display:block;margin-bottom:.15rem}
-.muted{color:var(--muted);font-size:.82rem}
-.row{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin:.6rem 0}
-#auth{max-width:380px;margin:12vh auto;padding:0 1rem}
-#auth .box{display:flex;flex-direction:column;gap:.7rem}
+input,select{font:inherit;font-size:.9rem;padding:.6rem .8rem;border:1px solid var(--bdr2);border-radius:12px;background:var(--field);color:var(--ink)}
+input:focus,select:focus{outline:2px solid rgba(31,216,154,.35)}
+input[type=file]{padding:.5rem}
+.tip{display:flex;gap:14px;align-items:flex-start;border:1px solid var(--line);background:var(--tipbg);border-radius:18px;padding:14px 16px;margin:.7rem 0;font-size:.9rem;color:var(--tiptext)}
+.tip:before{content:"";flex:none;width:36px;height:36px;border-radius:12px;background:rgba(91,157,255,.14);border:1px solid rgba(91,157,255,.35)}
+.tip.ok:before{background:var(--accent-soft);border-color:var(--accent)}
+.tip.warn:before{background:rgba(245,185,66,.14);border-color:rgba(245,185,66,.4)}
+.tip.bad:before{background:rgba(255,93,93,.14);border-color:rgba(255,93,93,.4)}
+.tip div{flex:1}.tip b{display:block;color:var(--ink);font-size:1rem;margin-bottom:.2rem;font-weight:600}
+.muted{color:var(--muted);font-size:.85rem}
+a{color:var(--accent)}
+.row{display:flex;gap:.7rem;flex-wrap:wrap;align-items:center;margin:.8rem 0}
+.chartbox{position:relative;height:270px}
+#auth{max-width:400px;margin:12vh auto;padding:0 1rem}
+#auth .box{display:flex;flex-direction:column;gap:.8rem;background:var(--panel)}
+#auth h1{font-size:1.6rem;margin:0 0 .4rem}
 #authError{color:var(--neg);font-size:.85rem;min-height:1.1em}
-.chartbox{position:relative;height:260px}
+.swatches{display:flex;gap:10px;flex-wrap:wrap}.swatches button{width:34px;height:34px;padding:0;border-radius:50%;border:3px solid transparent;outline:1px solid var(--line)}.swatches button.on{border-color:var(--ink)}
+@media(max-width:1099px){body{background:var(--bg)}}
+@media(max-width:860px){.shell{grid-template-columns:1fr}.side{flex-direction:row;overflow-x:auto;padding:12px;border-right:none;border-bottom:1px solid var(--line)}.brand,.sec{display:none}#tabs{flex-direction:row}#tabs button{white-space:nowrap;width:auto}.content,.top{padding:20px 16px}.hello{font-size:1.6rem}}
 </style>
 </head>
 <body>
@@ -64,23 +93,25 @@ input,select{font:inherit;font-size:.85rem;padding:.45rem .6rem;border:1px solid
   <div id="authError"></div>
 </div></div>
 
-<div id="app" style="display:none">
-<header><div class="wrap">
-  <div><h1>Aktie command center</h1><p class="sub" id="status">Henter data…</p></div>
-  <button class="secondary" id="logoutBtn">Log ud</button>
-</div></header>
-<div class="wrap">
-<nav id="tabs">
-  <button data-t="overblik" class="active">Overblik</button>
-  <button data-t="beholdning">Beholdning</button>
-  <button data-t="fordeling">Fordeling</button>
-  <button data-t="skat">Skat &amp; konti</button>
-  <button data-t="import">Import</button>
-  <button data-t="setup">Konti &amp; værdipapirer</button>
-</nav>
-
+<div id="app" style="display:none"><div class="shell">
+<aside class="side"><div class="brand"><span class="mark"><i></i></span>aktier</div>
+<div class="sec">Overblik</div>
+<div id="tabs">
+<button data-t="overblik" class="active"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>Overblik</button>
+<button data-t="beholdning"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4"/><path d="M3 17l9 4 9-4"/></svg>Beholdning</button>
+<button data-t="fordeling"><svg viewBox="0 0 24 24"><path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg>Fordeling</button>
+<div class="sec">Analyse</div>
+<button data-t="skat"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>Skat &amp; konti</button>
+<div class="sec">Admin</div>
+<button data-t="import"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/></svg>Import</button>
+<button data-t="setup"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2-1.2L14 3h-4l-.6 2.7a7 7 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2 1.2L10 21h4l.6-2.7a7 7 0 0 0 2-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg>Konti &amp; værdipapirer</button>
+</div></aside>
+<main><div class="top"><div class="crumb">Aktier / <b id="crumb">Overblik</b></div><button class="secondary" id="logoutBtn">Log ud</button></div>
+<div class="content">
 <div class="panel active" id="p-overblik">
+  <h1 class="hello" id="hello">Goddag</h1><p class="sub" id="status">Henter data…</p>
   <div class="cards" id="kpis"></div>
+  <div class="box"><h2>Kræver opmærksomhed <span class="chip amb" id="attN"></span></h2><div id="attention"></div></div>
   <div class="grid2">
     <div class="box"><h2>Markedsværdi pr. konto</h2><div class="chartbox"><canvas id="chAcc"></canvas></div></div>
     <div class="box"><h2>Udbytter pr. år</h2><div class="chartbox"><canvas id="chDiv"></canvas></div></div>
@@ -89,7 +120,7 @@ input,select{font:inherit;font-size:.85rem;padding:.45rem .6rem;border:1px solid
 </div>
 
 <div class="panel" id="p-beholdning">
-  <div class="box"><h2>Beholdning</h2>
+  <div class="box"><div class="row" style="justify-content:space-between;margin-top:0"><h2 style="margin:0">Beholdning</h2><div class="row" style="margin:0"><span class="muted" id="priceMsg"></span><button id="refreshPrices">Opdater kurser</button></div></div>
   <p class="muted">Kurs er seneste kurs du har angivet under «Konti &amp; værdipapirer», ellers seneste handelskurs fra dine transaktioner (omregnet til DKK). Værdierne er derfor vejledende, indtil du opdaterer kurser.</p>
   <div class="scroll" id="holdTable"></div></div>
 </div>
@@ -125,6 +156,7 @@ input,select{font:inherit;font-size:.85rem;padding:.45rem .6rem;border:1px solid
 </div>
 
 <div class="panel" id="p-setup">
+  <div class="box"><h2>Udseende</h2><div id="bsMount"></div><p class="muted" style="margin:1.1rem 0 .6rem">Accentfarve</p><div class="swatches" id="swatches"></div></div>
   <div class="box"><h2>Konti</h2><div id="accSetup"></div>
     <div class="row"><input id="newAccName" placeholder="Navn, fx «Aktiesparekonto»">
     <select id="newAccType"></select><input id="newAccOwner" placeholder="Ejer (valgfri)">
@@ -132,8 +164,7 @@ input,select{font:inherit;font-size:.85rem;padding:.45rem .6rem;border:1px solid
   <div class="box"><h2>Værdipapirer</h2><p class="muted">Sæt type, region og aktuel kurs (DKK) for at få bedre fordeling, tips og værdier.</p>
     <div class="scroll" id="secSetup"></div></div>
 </div>
-</div>
-</div>
+</div></main></div></div>
 
 <script>
 const SUPABASE_URL='https://vydqkefzithnugprzreo.supabase.co';
@@ -160,13 +191,20 @@ $('authPassword').addEventListener('keydown',e=>{if(e.key==='Enter')$('authLogin
 if(window.BronimoPasskey)BronimoPasskey.attachLogin(sb,{after:$('authLoginBtn'),msg:t=>$('authError').textContent=t});
 $('logoutBtn').onclick=()=>sb.auth.signOut();
 let booted=false;
+const ACCENTS={Grøn:'#1fd89a',Blå:'#4f8dff',Violet:'#9b7bff',Orange:'#ff8a4c',Rosa:'#ff6fa5',Gul:'#f5c542'};
+function setAccent(c,save=true){document.documentElement.style.setProperty('--accent',c);if(save)try{localStorage.setItem('aktier.accent',c)}catch{}
+  document.querySelectorAll('#swatches button').forEach(b=>b.classList.toggle('on',b.dataset.c===c));if(booted)renderAll()}
+$('swatches').innerHTML=Object.entries(ACCENTS).map(([n,c])=>`<button type="button" title="${n}" data-c="${c}" style="background:${c}"></button>`).join('');
+$('swatches').onclick=e=>{if(e.target.dataset.c)setAccent(e.target.dataset.c)};
+try{setAccent(localStorage.getItem('aktier.accent')||ACCENTS.Grøn,false)}catch{}
+window.addEventListener('bronimo:theme',()=>{if(booted)renderAll()});
 sb.auth.onAuthStateChange((ev,session)=>{
-  if(session){$('auth').style.display='none';$('app').style.display='';if(!booted){booted=true;if(window.BronimoPasskey)BronimoPasskey.offer(sb);boot()}}
+  if(session){$('auth').style.display='none';$('app').style.display='';if(!booted){booted=true;if(window.BronimoPasskey)BronimoPasskey.offer(sb);if(window.BronimoSettings){BronimoSettings.mount($('bsMount'),{sb,size:true,onLogout:()=>sb.auth.signOut()})}boot()}}
   else{booted=false;$('app').style.display='none';$('auth').style.display=''}
 });
 $('tabs').onclick=e=>{const t=e.target.dataset.t;if(!t)return;
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('active',b===e.target));
-  document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='p-'+t));renderAll()};
+  document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='p-'+t));$('crumb').textContent=e.target.textContent.trim();renderAll()};
 
 /* ---------- Data ---------- */
 async function fetchAll(table,order){
@@ -205,13 +243,14 @@ function compute(){
   const list=[...txs].sort((a,b)=>(a.booking_date||'').localeCompare(b.booking_date||'')||((ord[typ(a.tx_type)]??4)-(ord[typ(b.tx_type)]??4)));
   // værdipapirbytter/splits: anskaffelsessum fra «overf.»-poster flyttes til «indlæg»-poster samme dag på samme konto
   const inQty={};list.forEach(t=>{if(typ(t.tx_type)==='in'){const k=t.account_id+'|'+t.booking_date;inQty[k]=(inQty[k]||0)+Math.abs(+t.quantity||0)}});
-  const pool={};
+  const pool={},late={};
+  const doOut=(t,p,q,day)=>{const avg=p.qty>0?p.cost/p.qty:0;const m=Math.min(q,p.qty);pool[day]=(pool[day]||0)+avg*m;p.qty-=m;p.cost-=avg*m;if(p.qty<1e-9){p.qty=0;p.cost=0}};
   list.forEach(t=>{
     const ty=typ(t.tx_type,t.note),a=A(t.account_id),amt=+t.amount||0,q=Math.abs(+t.quantity||0),day=t.account_id+'|'+t.booking_date;
     if(ty==='dep')a.deposits+=amt;else if(ty==='wd')a.withdrawals+=-amt;else if(ty==='xfer')a.transfers+=amt;
     else if(ty==='fee')a.fees+=amt;
     else if(ty==='div'){a.div+=amt;const y=(t.booking_date||'').slice(0,4);divByYear[y]=(divByYear[y]||0)+amt}
-    else if(ty==='out'&&q){const p=P(t);const avg=p.qty>0?p.cost/p.qty:0;const m=Math.min(q,p.qty);pool[day]=(pool[day]||0)+avg*m;p.qty-=m;p.cost-=avg*m;if(p.qty<1e-9){p.qty=0;p.cost=0}}
+    else if(ty==='out'&&q){const p=P(t);if(q>p.qty+1e-9&&!t._late){(late[t.booking_date]=late[t.booking_date]||[]).push(t);return}doOut(t,p,q,day)}
     else if(ty==='in'&&q){const p=P(t);const share=inQty[day]?q/inQty[day]:0;p.qty+=q;p.cost+=(pool[day]||0)*share}
     else if((ty==='buy'||ty==='sell')&&(t.isin||t.security)){
       const p=P(t);
@@ -221,31 +260,48 @@ function compute(){
         a.realized+=(t.result!=null?+t.result:Math.abs(amt)-avg*sold);p.qty-=sold;p.cost-=avg*sold;if(p.qty<1e-9){p.qty=0;p.cost=0}}
     }
   });
-  const holdings=Object.values(pos).filter(p=>p.qty>1e-9&&p.isin).map(p=>{
+  Object.values(late).flat().forEach(t=>{const p=P(t);doOut(t,p,Math.abs(+t.quantity||0),t.account_id+'|'+t.booking_date)});
+  const holdings=Object.values(pos).filter(p=>p.qty>1e-9&&p.isin&&(p.cost>0.5||(secs[p.isin]||{}).price!=null)).map(p=>{
     const s=(p.isin&&secs[p.isin])||{};const price=(s.price!=null&&s.price!==''?+s.price:p.lastPrice);
-    const value=p.qty*(price||0);return{...p,price,priceManual:s.price!=null,value,gain:value-p.cost,sec:s}});
+    const noPrice=price==null;const value=noPrice?p.cost:p.qty*price;return{...p,price,noPrice,priceManual:s.price!=null,value,gain:value-p.cost,sec:s}});
   holdings.forEach(h=>{const a=A(h.account_id);a.value=(a.value||0)+h.value;a.cost=(a.cost||0)+h.cost});
   return{holdings,acc,divByYear}}
 
 /* ---------- Visning ---------- */
 const accName=id=>(accounts.find(a=>a.id===id)||{name:'(ukendt konto)'}).name;
 const accType=id=>(accounts.find(a=>a.id===id)||{}).account_type;
+const cv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function chartTheme(){Chart.defaults.color=cv('--muted');Chart.defaults.font.family='Inter,sans-serif';Chart.defaults.borderColor=cv('--line')}chartTheme();
 function chart(id,type,labels,data,opts={}){
   if(charts[id])charts[id].destroy();
-  const colors=['#D97757','#6A8759','#5B7FA6','#C9A227','#8B5FA0','#3E9C9C','#B5651D','#7A7A7A','#D1648A'];
-  charts[id]=new Chart($(id),{type,data:{labels,datasets:[{data,backgroundColor:colors,borderWidth:0}]},
-    options:{maintainAspectRatio:false,plugins:{legend:{display:type==='doughnut',position:'bottom'}},...opts}})}
+  const ctx=$(id).getContext('2d');
+  chartTheme();const ac=cv('--accent');const colors=[ac,'#f5b942','#5b9dff','#9be7cf','#0f8f6a','#ff8a5b','#b58cff','#6b778f','#ff6b9a'];
+  let bg=colors,extra={};
+  if(type==='bar'){const g=ctx.createLinearGradient(0,0,0,270);g.addColorStop(0,ac);g.addColorStop(1,'color-mix(in srgb,'+ac+' 45%,#000)');bg=g;extra={borderRadius:12,borderSkipped:false,maxBarThickness:46}}
+  else extra={borderWidth:0,hoverOffset:6};
+  charts[id]=new Chart($(id),{type,data:{labels,datasets:[{data,backgroundColor:bg,...extra}]},
+    options:{maintainAspectRatio:false,cutout:type==='doughnut'?'68%':undefined,plugins:{legend:{display:type==='doughnut',position:'bottom',labels:{usePointStyle:true,boxWidth:8,padding:16}}},
+      scales:type==='bar'?{y:{border:{display:false},ticks:{callback:v=>fmt(v)}},x:{grid:{display:false}}}:{},...opts}})}
 function renderAll(){
   if(!$('app')||$('app').style.display==='none')return;
   const{holdings,acc,divByYear}=compute();
   const sum=k=>Object.values(acc).reduce((s,a)=>s+(a[k]||0),0);
   const value=sum('value'),cost=sum('cost'),realized=sum('realized'),div=sum('div'),fees=sum('fees');
   const total=value-cost+realized+div+fees;
-  $('kpis').innerHTML=[['Markedsværdi',kr(value),''],['Anskaffelsessum',kr(cost),''],
-    ['Urealiseret',kr(value-cost),cls(value-cost)],['Realiseret',kr(realized),cls(realized)],
-    ['Udbytter (netto)',kr(div),cls(div)],['Nettoindskud',kr(sum('deposits')-sum('withdrawals')),''],['Gebyrer/skat',kr(fees),cls(fees)],
-    ['Samlet afkast',kr(total)+(cost?` (${pct(total/cost)})`:''),cls(total)]]
-    .map(([l,v,c])=>`<div class="card"><div class="l">${l}</div><div class="v ${c}">${v}</div></div>`).join('');
+  const chip=(n,t)=>`<span class="chip ${n>0?'':n<0?'neg':'mut'}">${t}</span>`;
+  const unreal=value-cost;
+  $('kpis').innerHTML=[
+    ['Markedsværdi',kr(value),cost?chip(unreal,(unreal>=0?'▲ ':'▼ ')+pct(unreal/cost)):'',''],
+    ['Samlet afkast',kr(total),cost?chip(total,pct(total/cost)):'',cls(total)],
+    ['Realiseret',kr(realized),'',cls(realized)],
+    ['Udbytter (netto)',kr(div),'',cls(div)],
+    ['Nettoindskud',kr(sum('deposits')-sum('withdrawals')),`<span class="chip mut">Anskaffelse ${kr(cost)}</span>`,''],
+    ['Gebyrer og skat',kr(fees),'',cls(fees)]]
+    .map(([l,v,c,k])=>`<div class="card"><div class="l">${l}</div><div class="v ${k}">${v}${c}</div></div>`).join('');
+  const hr=new Date().getHours();$('hello').textContent=(hr<5?'Godnat':hr<10?'Godmorgen':hr<17?'Goddag':'Godaften');
+  const attn=(placement(holdings).match(/class="tip (bad|warn)"/g)||[]).length;
+  $('attN').textContent=attn?attn+' åbne':'alt ok';
+  $('attention').innerHTML=placement(holdings);
   // konti
   const rows=accounts.map(a=>{const x=acc[a.id]||{};const g=(x.value||0)-(x.cost||0)+(x.realized||0)+(x.div||0)+(x.fees||0);
     return`<tr><td>${esc(a.name)}</td><td>${ACC_TYPES[a.account_type]}</td><td class="n">${kr(x.value||0)}</td><td class="n">${kr(x.cost||0)}</td><td class="n ${cls(g)}">${kr(g)}</td><td class="n ${cls(g)}">${x.cost?pct(g/x.cost):'–'}</td></tr>`}).join('');
@@ -255,7 +311,7 @@ function renderAll(){
   // beholdning
   const tv=value||1;
   $('holdTable').innerHTML=holdings.length?`<table><tr><th>Værdipapir</th><th>Konto</th><th class="n">Antal</th><th class="n">Kurs</th><th class="n">Værdi</th><th class="n">Anskaffelse</th><th class="n">Gevinst</th><th class="n">%</th><th class="n">Andel</th></tr>`+
-    holdings.sort((a,b)=>b.value-a.value).map(h=>`<tr><td>${esc(h.name)}<div class="muted">${esc(h.isin)}${h.priceManual?'':' · kurs fra sidste handel'}</div></td><td>${esc(accName(h.account_id))}</td><td class="n">${fmt(h.qty,2)}</td><td class="n">${fmt(h.price,2)}</td><td class="n">${kr(h.value)}</td><td class="n">${kr(h.cost)}</td><td class="n ${cls(h.gain)}">${kr(h.gain)}</td><td class="n ${cls(h.gain)}">${h.cost?pct(h.gain/h.cost):'–'}</td><td class="n">${pct(h.value/tv)}</td></tr>`).join('')+'</table>':'<p class="muted">Ingen beholdning endnu – importér transaktioner.</p>';
+    holdings.sort((a,b)=>b.value-a.value).map(h=>`<tr><td>${esc(h.name)}<div class="muted">${esc(h.isin)}${h.priceManual?'':h.noPrice?' · ingen kurs – vist til anskaffelsessum':' · kurs fra sidste handel'}</div></td><td>${esc(accName(h.account_id))}</td><td class="n">${fmt(h.qty,2)}</td><td class="n">${fmt(h.price,2)}</td><td class="n">${kr(h.value)}</td><td class="n">${kr(h.cost)}</td><td class="n ${cls(h.gain)}">${kr(h.gain)}</td><td class="n ${cls(h.gain)}">${h.cost?pct(h.gain/h.cost):'–'}</td><td class="n">${pct(h.value/tv)}</td></tr>`).join('')+'</table>':'<p class="muted">Ingen beholdning endnu – importér transaktioner.</p>';
   // fordeling
   const by=(f)=>{const m={};holdings.forEach(h=>{const k=f(h)||'Ukendt';m[k]=(m[k]||0)+h.value});return m};
   const k=by(h=>KINDS[h.sec.kind]||'Ukendt'),r=by(h=>h.sec.region);
@@ -266,7 +322,7 @@ function renderAll(){
 
 function tips(h,total){
   if(!h.length)return'<p class="muted">Importér transaktioner for at få tips.</p>';
-  const out=[];const T=(c,t,b)=>out.push(`<div class="tip ${c}"><b>${t}</b>${b}</div>`);
+  const out=[];const T=(c,t,b)=>out.push(`<div class="tip ${c}"><div><b>${t}</b>${b}</div></div>`);
   const sharePos=h.map(x=>({n:x.name,s:x.value/total})).sort((a,b)=>b.s-a.s);
   const big=sharePos.filter(x=>x.s>.1&&!(secs[h.find(y=>y.name===x.n)?.isin]||{}).kind?.match(/etf|fond/));
   big.forEach(x=>T('warn','Stor enkeltposition: '+esc(x.n),`Udgør ${pct(x.s)} af porteføljen. Tommelfinger: en enkelt aktie bør sjældent fylde mere end 5–10 %.`));
@@ -282,7 +338,7 @@ function tips(h,total){
 
 function placement(h){
   if(!h.length)return'<p class="muted">Importér transaktioner og vælg kontotyper først.</p>';
-  const out=[];const T=(c,t,b)=>out.push(`<div class="tip ${c}"><b>${t}</b>${b}</div>`);
+  const out=[];const T=(c,t,b)=>out.push(`<div class="tip ${c}"><div><b>${t}</b>${b}</div></div>`);
   h.forEach(x=>{const at=accType(x.account_id),kind=x.sec.kind||'ukendt',n=esc(x.name),acct=esc(accName(x.account_id));
     if(at==='frie_midler'&&(kind==='etf'||kind==='fond')){
       T('bad',`${n} (${kind.toUpperCase()}) på ${acct}`,`ETF'er/investeringsforeninger på frie midler beskattes typisk med lager (27/42 % af årets kursstigning, uden salg). <b style="display:inline">Forslag:</b> flyt til aktiesparekonto (17 %) hvis der er plads under loftet, ellers aldersopsparing/ratepension. Tjek altid ETF'ens skattestatus (positivliste).`)}
@@ -366,6 +422,18 @@ async function runImport(){
     if(Object.keys(sm).length){const{error}=await sb.from('aktie_securities').upsert(Object.values(sm),{onConflict:'isin',ignoreDuplicates:true});if(error)throw error}
     $('impMsg').textContent='Færdig.';pending=null;await reload();
   }catch(e){console.error(e);$('impMsg').textContent='Fejl: '+(e.message||e);$('doImport').disabled=false}}
+
+$('refreshPrices').onclick=async()=>{
+  const isins=[...new Set(compute().holdings.map(h=>h.isin))];if(!isins.length)return;
+  const b=$('refreshPrices');b.disabled=true;$('priceMsg').textContent='Henter kurser…';
+  try{
+    const{data,error}=await sb.functions.invoke('aktie-prices',{body:{isins}});
+    if(error)throw error;
+    const ok=data.results.filter(r=>r.ok).length,bad=data.results.filter(r=>!r.ok);
+    $('priceMsg').textContent=`${ok} af ${isins.length} kurser opdateret`+(bad.length?` · mangler: ${bad.map(r=>r.isin+' ('+r.reason+')').join(', ')}`:'');
+    await reload();
+  }catch(e){$('priceMsg').textContent='Kunne ikke hente kurser: '+(e.message||e)}
+  b.disabled=false};
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
