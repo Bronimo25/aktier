@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aktie command center</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#D97757">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="passkey.js"></script>
+<style>
+:root{--bg:#F7F5F0;--bg-alt:#fff;--ink:#30302E;--muted:#87837A;--accent:#D97757;--accent-hover:#C7663F;--accent-soft:#F3E3DA;--pos:#4F7A3E;--neg:#C0492B;--line:#E8E4DA;--warn:#B7791F;--shadow:0 1px 2px rgba(48,48,46,.06),0 4px 14px rgba(48,48,46,.05);color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#262624;--bg-alt:#30302E;--ink:#F5F4ED;--muted:#A19C8F;--accent:#E08A6B;--accent-hover:#E8A186;--accent-soft:#4A362E;--pos:#8FAF7C;--neg:#E08A6B;--line:#42413D;--warn:#E3B05C;--shadow:0 1px 2px rgba(0,0,0,.35);color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,sans-serif;padding-bottom:4rem}
+.wrap{max-width:1200px;margin:0 auto;padding:0 1.25rem}
+header{border-bottom:1px solid var(--line);padding:1.6rem 0 1.2rem}
+header .wrap{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}
+h1{font-family:'Source Serif 4',serif;font-size:1.7rem;margin:0}
+h2{font-family:'Source Serif 4',serif;font-size:1.15rem;margin:0 0 .8rem}
+.sub{color:var(--muted);font-size:.85rem;margin:.2rem 0 0}
+nav{display:flex;flex-wrap:wrap;gap:.35rem;padding:1rem 0}
+nav button{background:transparent;color:var(--muted);border:none;border-radius:999px;padding:.5rem 1rem;font-weight:500}
+nav button.active{background:var(--accent);color:#fff;font-weight:600}
+button{font:inherit;font-size:.86rem;font-weight:500;border-radius:10px;padding:.55rem 1rem;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:#fff}
+button.secondary{background:transparent;color:var(--ink);border-color:var(--line)}
+button:hover{filter:brightness(.95)}
+.panel{display:none}.panel.active{display:block}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.9rem;margin-bottom:1.5rem}
+.card,.box{background:var(--bg-alt);border:1px solid var(--line);border-radius:14px;padding:1rem 1.1rem;box-shadow:var(--shadow)}
+.card .l{font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.card .v{font-family:'IBM Plex Mono',monospace;font-size:1.35rem;font-weight:600;margin-top:.3rem}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1rem;margin-bottom:1.5rem}
+.box{margin-bottom:1rem}
+table{width:100%;border-collapse:collapse;font-size:.85rem}
+th,td{padding:.5rem .55rem;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{font-size:.68rem;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+td.n,th.n{text-align:right;font-family:'IBM Plex Mono',monospace}
+.scroll{overflow-x:auto}
+input,select{font:inherit;font-size:.85rem;padding:.45rem .6rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.tip{border-left:4px solid var(--accent);background:var(--accent-soft);border-radius:8px;padding:.7rem .9rem;margin:.6rem 0;font-size:.88rem}
+.tip.ok{border-color:var(--pos)}.tip.warn{border-color:var(--warn)}.tip.bad{border-color:var(--neg)}
+.tip b{display:block;margin-bottom:.15rem}
+.muted{color:var(--muted);font-size:.82rem}
+.row{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin:.6rem 0}
+#auth{max-width:380px;margin:12vh auto;padding:0 1rem}
+#auth .box{display:flex;flex-direction:column;gap:.7rem}
+#authError{color:var(--neg);font-size:.85rem;min-height:1.1em}
+.chartbox{position:relative;height:260px}
+</style>
+</head>
+<body>
+<div id="auth"><div class="box" id="loginCard">
+  <h1>Aktie command center</h1>
+  <input id="authEmail" type="email" placeholder="E-mail" autocomplete="username">
+  <input id="authPassword" type="password" placeholder="Adgangskode" autocomplete="current-password">
+  <button id="authLoginBtn" type="button">Log ind</button>
+  <div id="authError"></div>
+</div></div>
+
+<div id="app" style="display:none">
+<header><div class="wrap">
+  <div><h1>Aktie command center</h1><p class="sub" id="status">Henter data…</p></div>
+  <button class="secondary" id="logoutBtn">Log ud</button>
+</div></header>
+<div class="wrap">
+<nav id="tabs">
+  <button data-t="overblik" class="active">Overblik</button>
+  <button data-t="beholdning">Beholdning</button>
+  <button data-t="fordeling">Fordeling</button>
+  <button data-t="skat">Skat &amp; konti</button>
+  <button data-t="import">Import</button>
+  <button data-t="setup">Konti &amp; værdipapirer</button>
+</nav>
+
+<div class="panel active" id="p-overblik">
+  <div class="cards" id="kpis"></div>
+  <div class="grid2">
+    <div class="box"><h2>Markedsværdi pr. konto</h2><div class="chartbox"><canvas id="chAcc"></canvas></div></div>
+    <div class="box"><h2>Udbytter pr. år</h2><div class="chartbox"><canvas id="chDiv"></canvas></div></div>
+  </div>
+  <div class="box"><h2>Afkast pr. konto</h2><div class="scroll" id="accTable"></div></div>
+</div>
+
+<div class="panel" id="p-beholdning">
+  <div class="box"><h2>Beholdning</h2>
+  <p class="muted">Kurs er seneste kurs du har angivet under «Konti &amp; værdipapirer», ellers seneste handelskurs fra dine transaktioner (omregnet til DKK). Værdierne er derfor vejledende, indtil du opdaterer kurser.</p>
+  <div class="scroll" id="holdTable"></div></div>
+</div>
+
+<div class="panel" id="p-fordeling">
+  <div class="grid2">
+    <div class="box"><h2>ETF vs. enkeltaktier</h2><div class="chartbox"><canvas id="chKind"></canvas></div></div>
+    <div class="box"><h2>Region</h2><div class="chartbox"><canvas id="chReg"></canvas></div></div>
+  </div>
+  <div class="box"><h2>Porteføljetips</h2><div id="tips"></div>
+    <p class="muted">Generelle tommelfingerregler, ikke personlig rådgivning.</p></div>
+</div>
+
+<div class="panel" id="p-skat">
+  <div class="box"><h2>Ligger dine værdipapirer på de rigtige konti?</h2><div id="placement"></div></div>
+  <div class="box"><h2>Skatteregler pr. kontotype (2026)</h2><div class="scroll"><table>
+    <tr><th>Konto</th><th>Skat</th><th>Pointe</th></tr>
+    <tr><td>Aktiesparekonto</td><td>17 % af årets afkast (lager), uanset salg</td><td>Bedst til ETF'er og udbyttebetalende aktier. Indskudsloft – tjek aktuelt loft på skat.dk. Tab kan kun modregnes inden for kontoen.</td></tr>
+    <tr><td>Frie midler (aktier)</td><td>Aktieindkomst: 27 % op til 79.400 kr. (enlig; 158.800 gift), 42 % over. Beskattes ved salg/udbytte</td><td>Realisation: skat først ved salg. Tab kan fradrages i aktiegevinster.</td></tr>
+    <tr><td>Frie midler (ETF/investeringsforeninger)</td><td>Ofte lagerbeskatning: årlig skat af kursstigning, også uden salg</td><td>Skat uden at have solgt og likviditetstræk. Typisk dårligt sted for akkumulerende ETF'er.</td></tr>
+    <tr><td>Ratepension / livrente</td><td>Pensionsafkastskat 15,3 % af afkast årligt</td><td>Fradrag ved indbetaling, beskatning ved udbetaling. God til obligationer og udbytte.</td></tr>
+    <tr><td>Aldersopsparing</td><td>15,3 % PAL årligt; udbetaling skattefri (ingen fradrag)</td><td>God til langsigtede aktie-ETF'er.</td></tr>
+    <tr><td>Selskabsdepot</td><td>Datterselskabs-/koncernaktier skattefri, porteføljeaktier beskattes efter særlige regler</td><td>Individuelt – tal med revisor.</td></tr>
+  </table></div>
+  <p class="muted">Kilder: skat.dk og aktuelle satsoversigter. Satser og grænser ændres – tjek altid skat.dk før beslutninger.</p></div>
+</div>
+
+<div class="panel" id="p-import">
+  <div class="box"><h2>Importér Nordnet-transaktioner</h2>
+  <p class="muted">Hent en transaktionsfil fra Nordnet (Konto → Transaktioner → Eksportér, tabulatorsepareret/CSV), eller brug <a href="https://github.com/helmstedt/nordnet-utilities" target="_blank" rel="noopener">helmstedts nordnet-utilities</a> til at hente via MitID. Allerede importerede transaktioner springes over.</p>
+  <div class="row"><input type="file" id="file" accept=".csv,.tsv,.txt"></div>
+  <div id="importPreview"></div></div>
+</div>
+
+<div class="panel" id="p-setup">
+  <div class="box"><h2>Konti</h2><div id="accSetup"></div>
+    <div class="row"><input id="newAccName" placeholder="Navn, fx «Aktiesparekonto»">
+    <select id="newAccType"></select><input id="newAccOwner" placeholder="Ejer (valgfri)">
+    <button id="addAcc">Tilføj konto</button></div></div>
+  <div class="box"><h2>Værdipapirer</h2><p class="muted">Sæt type, region og aktuel kurs (DKK) for at få bedre fordeling, tips og værdier.</p>
+    <div class="scroll" id="secSetup"></div></div>
+</div>
+</div>
+</div>
+
+<script>
+const SUPABASE_URL='https://vydqkefzithnugprzreo.supabase.co';
+const SUPABASE_ANON_KEY='sb_publishable_ubP8EKZk5cqaVYPHC4970Q_oTpKVAor';
+const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{experimental:{passkey:true}}});
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(n,d=0)=>n==null||isNaN(n)?'–':Number(n).toLocaleString('da-DK',{minimumFractionDigits:d,maximumFractionDigits:d});
+const kr=n=>fmt(n)+' kr.';
+const pct=n=>n==null||!isFinite(n)?'–':fmt(n*100,1)+' %';
+const cls=n=>n>0?'pos':n<0?'neg':'';
+const ACC_TYPES={aktiesparekonto:'Aktiesparekonto',frie_midler:'Frie midler',ratepension:'Ratepension',aldersopsparing:'Aldersopsparing',selskab:'Selskabsdepot',boerneopsparing:'Børneopsparing',andet:'Andet'};
+const KINDS={aktie:'Aktie',etf:'ETF',fond:'Fond',obligation:'Obligation',andet:'Andet'};
+let accounts=[],secs={},txs=[],charts={};
+
+/* ---------- Login ---------- */
+$('authLoginBtn').onclick=async()=>{
+  const e=$('authEmail').value.trim(),p=$('authPassword').value;
+  $('authError').textContent='Logger ind…';
+  const{error}=await sb.auth.signInWithPassword({email:e,password:p});
+  $('authError').textContent=error?(error.message==='Invalid login credentials'?'Forkert e-mail eller adgangskode.':error.message):'';
+};
+$('authPassword').addEventListener('keydown',e=>{if(e.key==='Enter')$('authLoginBtn').click()});
+if(window.BronimoPasskey)BronimoPasskey.attachLogin(sb,{after:$('authLoginBtn'),msg:t=>$('authError').textContent=t});
+$('logoutBtn').onclick=()=>sb.auth.signOut();
+let booted=false;
+sb.auth.onAuthStateChange((ev,session)=>{
+  if(session){$('auth').style.display='none';$('app').style.display='';if(!booted){booted=true;if(window.BronimoPasskey)BronimoPasskey.offer(sb);boot()}}
+  else{booted=false;$('app').style.display='none';$('auth').style.display=''}
+});
+$('tabs').onclick=e=>{const t=e.target.dataset.t;if(!t)return;
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('active',b===e.target));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='p-'+t));renderAll()};
+
+/* ---------- Data ---------- */
+async function fetchAll(table,order){
+  let out=[],from=0;
+  for(;;){const{data,error}=await sb.from(table).select('*').order(order).range(from,from+999);
+    if(error)throw error;out=out.concat(data);if(data.length<1000)break;from+=1000}
+  return out}
+async function boot(){
+  $('newAccType').innerHTML=Object.entries(ACC_TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+  await reload();
+}
+async function reload(){
+  try{
+    $('status').textContent='Henter data…';
+    accounts=await fetchAll('aktie_accounts','created_at');
+    secs=Object.fromEntries((await fetchAll('aktie_securities','isin')).map(s=>[s.isin,s]));
+    txs=await fetchAll('aktie_transactions','booking_date');
+    $('status').textContent=`${txs.length} transaktioner · ${accounts.length} konti`;
+  }catch(e){console.error(e);$('status').textContent='Kunne ikke hente data: '+e.message}
+  renderAll();
+}
+
+/* ---------- Beregninger ---------- */
+const typ=(t,note)=>{const u=(t||'').toUpperCase();
+  if(u.includes('INDSÆTTELSE')||u.includes('HÆVNING'))return/^internal/i.test(note||'')?'xfer':(u.includes('HÆVNING')?'wd':'dep');
+  if(u.startsWith('KØB'))return'buy';if(u.includes('SOLGT')||u.includes('SALG'))return'sell';
+  if(u.includes('UDBYTTE'))return'div';if(u.includes('INDBETALING'))return'dep';if(u.includes('UDBETALING'))return'wd';
+  if(u.includes('LIKVID'))return'other';
+  if(u.includes('INDLÆG'))return'in';if(u.includes('OVERF')||u.includes('UDTRÆK'))return'out';
+  if(u.includes('AFGIFT')||u.includes('GEBYR')||u.includes('KURTAGE')||u.includes('RENTE')||u.includes('SKAT'))return'fee';return'other'};
+function compute(){
+  const pos={};const acc={};const divByYear={};
+  const A=id=>acc[id]||(acc[id]={deposits:0,withdrawals:0,transfers:0,realized:0,div:0,fees:0});
+  const P=(t)=>{const key=t.account_id+'|'+(t.isin||t.security);return pos[key]||(pos[key]={account_id:t.account_id,isin:t.isin,name:t.security,qty:0,cost:0,lastPrice:null,lastDate:null})};
+  const ord={out:0,sell:1,buy:2,in:3};
+  const list=[...txs].sort((a,b)=>(a.booking_date||'').localeCompare(b.booking_date||'')||((ord[typ(a.tx_type)]??4)-(ord[typ(b.tx_type)]??4)));
+  // værdipapirbytter/splits: anskaffelsessum fra «overf.»-poster flyttes til «indlæg»-poster samme dag på samme konto
+  const inQty={};list.forEach(t=>{if(typ(t.tx_type)==='in'){const k=t.account_id+'|'+t.booking_date;inQty[k]=(inQty[k]||0)+Math.abs(+t.quantity||0)}});
+  const pool={};
+  list.forEach(t=>{
+    const ty=typ(t.tx_type,t.note),a=A(t.account_id),amt=+t.amount||0,q=Math.abs(+t.quantity||0),day=t.account_id+'|'+t.booking_date;
+    if(ty==='dep')a.deposits+=amt;else if(ty==='wd')a.withdrawals+=-amt;else if(ty==='xfer')a.transfers+=amt;
+    else if(ty==='fee')a.fees+=amt;
+    else if(ty==='div'){a.div+=amt;const y=(t.booking_date||'').slice(0,4);divByYear[y]=(divByYear[y]||0)+amt}
+    else if(ty==='out'&&q){const p=P(t);const avg=p.qty>0?p.cost/p.qty:0;const m=Math.min(q,p.qty);pool[day]=(pool[day]||0)+avg*m;p.qty-=m;p.cost-=avg*m;if(p.qty<1e-9){p.qty=0;p.cost=0}}
+    else if(ty==='in'&&q){const p=P(t);const share=inQty[day]?q/inQty[day]:0;p.qty+=q;p.cost+=(pool[day]||0)*share}
+    else if((ty==='buy'||ty==='sell')&&(t.isin||t.security)){
+      const p=P(t);
+      if(q){p.lastPrice=Math.abs(amt)/q;p.lastDate=t.booking_date}
+      if(ty==='buy'){p.qty+=q;p.cost+=Math.abs(amt)}
+      else{const avg=p.qty>0?p.cost/p.qty:0;const sold=Math.min(q,p.qty);
+        a.realized+=(t.result!=null?+t.result:Math.abs(amt)-avg*sold);p.qty-=sold;p.cost-=avg*sold;if(p.qty<1e-9){p.qty=0;p.cost=0}}
+    }
+  });
+  const holdings=Object.values(pos).filter(p=>p.qty>1e-9&&p.isin).map(p=>{
+    const s=(p.isin&&secs[p.isin])||{};const price=(s.price!=null&&s.price!==''?+s.price:p.lastPrice);
+    const value=p.qty*(price||0);return{...p,price,priceManual:s.price!=null,value,gain:value-p.cost,sec:s}});
+  holdings.forEach(h=>{const a=A(h.account_id);a.value=(a.value||0)+h.value;a.cost=(a.cost||0)+h.cost});
+  return{holdings,acc,divByYear}}
+
+/* ---------- Visning ---------- */
+const accName=id=>(accounts.find(a=>a.id===id)||{name:'(ukendt konto)'}).name;
+const accType=id=>(accounts.find(a=>a.id===id)||{}).account_type;
+function chart(id,type,labels,data,opts={}){
+  if(charts[id])charts[id].destroy();
+  const colors=['#D97757','#6A8759','#5B7FA6','#C9A227','#8B5FA0','#3E9C9C','#B5651D','#7A7A7A','#D1648A'];
+  charts[id]=new Chart($(id),{type,data:{labels,datasets:[{data,backgroundColor:colors,borderWidth:0}]},
+    options:{maintainAspectRatio:false,plugins:{legend:{display:type==='doughnut',position:'bottom'}},...opts}})}
+function renderAll(){
+  if(!$('app')||$('app').style.display==='none')return;
+  const{holdings,acc,divByYear}=compute();
+  const sum=k=>Object.values(acc).reduce((s,a)=>s+(a[k]||0),0);
+  const value=sum('value'),cost=sum('cost'),realized=sum('realized'),div=sum('div'),fees=sum('fees');
+  const total=value-cost+realized+div+fees;
+  $('kpis').innerHTML=[['Markedsværdi',kr(value),''],['Anskaffelsessum',kr(cost),''],
+    ['Urealiseret',kr(value-cost),cls(value-cost)],['Realiseret',kr(realized),cls(realized)],
+    ['Udbytter (netto)',kr(div),cls(div)],['Nettoindskud',kr(sum('deposits')-sum('withdrawals')),''],['Gebyrer/skat',kr(fees),cls(fees)],
+    ['Samlet afkast',kr(total)+(cost?` (${pct(total/cost)})`:''),cls(total)]]
+    .map(([l,v,c])=>`<div class="card"><div class="l">${l}</div><div class="v ${c}">${v}</div></div>`).join('');
+  // konti
+  const rows=accounts.map(a=>{const x=acc[a.id]||{};const g=(x.value||0)-(x.cost||0)+(x.realized||0)+(x.div||0)+(x.fees||0);
+    return`<tr><td>${esc(a.name)}</td><td>${ACC_TYPES[a.account_type]}</td><td class="n">${kr(x.value||0)}</td><td class="n">${kr(x.cost||0)}</td><td class="n ${cls(g)}">${kr(g)}</td><td class="n ${cls(g)}">${x.cost?pct(g/x.cost):'–'}</td></tr>`}).join('');
+  $('accTable').innerHTML=accounts.length?`<table><tr><th>Konto</th><th>Type</th><th class="n">Værdi</th><th class="n">Anskaffelse</th><th class="n">Afkast</th><th class="n">%</th></tr>${rows}</table>`:'<p class="muted">Ingen konti endnu – tilføj dem under «Konti &amp; værdipapirer» og importér transaktioner.</p>';
+  chart('chAcc','doughnut',accounts.map(a=>a.name),accounts.map(a=>(acc[a.id]||{}).value||0));
+  const ys=Object.keys(divByYear).sort();chart('chDiv','bar',ys,ys.map(y=>Math.round(divByYear[y])));
+  // beholdning
+  const tv=value||1;
+  $('holdTable').innerHTML=holdings.length?`<table><tr><th>Værdipapir</th><th>Konto</th><th class="n">Antal</th><th class="n">Kurs</th><th class="n">Værdi</th><th class="n">Anskaffelse</th><th class="n">Gevinst</th><th class="n">%</th><th class="n">Andel</th></tr>`+
+    holdings.sort((a,b)=>b.value-a.value).map(h=>`<tr><td>${esc(h.name)}<div class="muted">${esc(h.isin)}${h.priceManual?'':' · kurs fra sidste handel'}</div></td><td>${esc(accName(h.account_id))}</td><td class="n">${fmt(h.qty,2)}</td><td class="n">${fmt(h.price,2)}</td><td class="n">${kr(h.value)}</td><td class="n">${kr(h.cost)}</td><td class="n ${cls(h.gain)}">${kr(h.gain)}</td><td class="n ${cls(h.gain)}">${h.cost?pct(h.gain/h.cost):'–'}</td><td class="n">${pct(h.value/tv)}</td></tr>`).join('')+'</table>':'<p class="muted">Ingen beholdning endnu – importér transaktioner.</p>';
+  // fordeling
+  const by=(f)=>{const m={};holdings.forEach(h=>{const k=f(h)||'Ukendt';m[k]=(m[k]||0)+h.value});return m};
+  const k=by(h=>KINDS[h.sec.kind]||'Ukendt'),r=by(h=>h.sec.region);
+  chart('chKind','doughnut',Object.keys(k),Object.values(k));chart('chReg','doughnut',Object.keys(r),Object.values(r));
+  $('tips').innerHTML=tips(holdings,value);
+  $('placement').innerHTML=placement(holdings);
+  renderSetup(holdings)}
+
+function tips(h,total){
+  if(!h.length)return'<p class="muted">Importér transaktioner for at få tips.</p>';
+  const out=[];const T=(c,t,b)=>out.push(`<div class="tip ${c}"><b>${t}</b>${b}</div>`);
+  const sharePos=h.map(x=>({n:x.name,s:x.value/total})).sort((a,b)=>b.s-a.s);
+  const big=sharePos.filter(x=>x.s>.1&&!(secs[h.find(y=>y.name===x.n)?.isin]||{}).kind?.match(/etf|fond/));
+  big.forEach(x=>T('warn','Stor enkeltposition: '+esc(x.n),`Udgør ${pct(x.s)} af porteføljen. Tommelfinger: en enkelt aktie bør sjældent fylde mere end 5–10 %.`));
+  const etfShare=h.filter(x=>x.sec.kind==='etf').reduce((s,x)=>s+x.value,0)/total;
+  if(etfShare<.5)T('','Overvej bredere kerne',`Kun ${pct(etfShare)} ligger i ETF'er. Mange bruger en bred global ETF som kerne (fx 60–80 %) og enkeltaktier som satellit.`);
+  const regs=Object.entries(h.reduce((m,x)=>{const k=x.sec.region||'Ukendt';m[k]=(m[k]||0)+x.value;return m},{}));
+  regs.forEach(([k,v])=>{if(k==='Danmark'&&v/total>.2)T('warn','Høj danmarksandel',`${pct(v/total)} er i Danmark (≈1 % af verdensmarkedet). Det giver koncentrationsrisiko.`);
+    if(k==='Ukendt'&&v/total>.3)T('','Mangler region',`${pct(v/total)} har ingen region. Udfyld under «Konti &amp; værdipapirer» for bedre fordeling.`)});
+  if(h.length<10&&etfShare<.5)T('warn','Få positioner',`Du har ${h.length} positioner. Spredning på mange selskaber/lande reducerer enkeltrisiko.`);
+  const fx=h.filter(x=>x.sec.ter>0.7);fx.forEach(x=>T('','Høj omkostning: '+esc(x.name),`ÅOP/TER ${x.sec.ter} %. Sammenlign med billigere alternativer.`));
+  if(!out.length)T('ok','Ingen oplagte problemer','Fordelingen ser rimelig ud ud fra de oplysninger der er registreret.');
+  return out.join('')}
+
+function placement(h){
+  if(!h.length)return'<p class="muted">Importér transaktioner og vælg kontotyper først.</p>';
+  const out=[];const T=(c,t,b)=>out.push(`<div class="tip ${c}"><b>${t}</b>${b}</div>`);
+  h.forEach(x=>{const at=accType(x.account_id),kind=x.sec.kind||'ukendt',n=esc(x.name),acct=esc(accName(x.account_id));
+    if(at==='frie_midler'&&(kind==='etf'||kind==='fond')){
+      T('bad',`${n} (${kind.toUpperCase()}) på ${acct}`,`ETF'er/investeringsforeninger på frie midler beskattes typisk med lager (27/42 % af årets kursstigning, uden salg). <b style="display:inline">Forslag:</b> flyt til aktiesparekonto (17 %) hvis der er plads under loftet, ellers aldersopsparing/ratepension. Tjek altid ETF'ens skattestatus (positivliste).`)}
+    else if(at==='frie_midler'&&kind==='obligation'){T('bad',`${n} på ${acct}`,`Obligationer beskattes som kapitalindkomst. Forslag: ratepension/aldersopsparing.`)}
+    else if(at==='frie_midler'&&kind==='aktie'&&x.sec.distribution==='udbyttebetalende'&&x.gain>0){T('warn',`${n} på ${acct}`,`Udbytter beskattes med 27/42 %. Høj-udbytteaktier kan være billigere på aktiesparekonto (17 %).`)}
+    else if(at==='aktiesparekonto'&&x.gain<0&&kind==='aktie'){T('warn',`${n} på ${acct}`,`Tab på aktiesparekonto kan kun modregnes inden for kontoen. Tab på frie midler kan fradrages i aktiegevinster.`)}
+    else if(!x.sec.kind){T('','Mangler type: '+n,`Angiv om det er aktie, ETF osv. under «Konti &amp; værdipapirer», så jeg kan vurdere placeringen.`)}
+  });
+  if(!out.length)T('ok','Ingen oplagte fejlplaceringer','Ud fra de registrerede typer ligger dine papirer fornuftigt.');
+  return out.join('')+'<p class="muted">Heuristik ud fra kontotype og værdipapirtype. Verificér med skat.dk eller en rådgiver før du flytter noget (flytning kan udløse beskatning).</p>'}
+
+/* ---------- Setup ---------- */
+function renderSetup(holdings){
+  $('accSetup').innerHTML=accounts.length?`<table><tr><th>Navn</th><th>Type</th><th>Ejer</th><th>Nordnet-konto/depot (match)</th><th></th></tr>`+accounts.map(a=>`<tr><td><input value="${esc(a.name)}" data-a="${a.id}" data-f="name"></td><td><select data-a="${a.id}" data-f="account_type">${Object.entries(ACC_TYPES).map(([k,v])=>`<option value="${k}"${k===a.account_type?' selected':''}>${v}</option>`).join('')}</select></td><td><input value="${esc(a.owner)}" data-a="${a.id}" data-f="owner"></td><td><input value="${esc(a.nordnet_match)}" data-a="${a.id}" data-f="nordnet_match"></td><td><button class="secondary" data-del="${a.id}">Slet</button></td></tr>`).join('')+'</table>':'<p class="muted">Ingen konti endnu.</p>';
+  const isins=[...new Set([...holdings.map(h=>h.isin),...Object.keys(secs)])];
+  $('secSetup').innerHTML=isins.length?`<table><tr><th>Navn</th><th>Type</th><th>Region</th><th>Udbytte</th><th>ÅOP %</th><th>Kurs (DKK)</th></tr>`+isins.map(i=>{const s=secs[i]||{isin:i};const nm=s.name||(holdings.find(h=>h.isin===i)||{}).name||i;
+    const f=(k,t='text',w='')=>`<input type="${t}" ${t==='number'?'step="any"':''} style="width:${w||'9rem'}" value="${esc(s[k])}" data-s="${esc(i)}" data-f="${k}">`;
+    return`<tr><td>${esc(nm)}<div class="muted">${esc(i)}</div></td><td><select data-s="${esc(i)}" data-f="kind"><option value="">–</option>${Object.entries(KINDS).map(([k,v])=>`<option value="${k}"${s.kind===k?' selected':''}>${v}</option>`).join('')}</select></td><td>${f('region','text','8rem')}</td><td><select data-s="${esc(i)}" data-f="distribution"><option value="">–</option><option value="akkumulerende"${s.distribution==='akkumulerende'?' selected':''}>Akkumulerende</option><option value="udbyttebetalende"${s.distribution==='udbyttebetalende'?' selected':''}>Udbyttebetalende</option></select></td><td>${f('ter','number','5rem')}</td><td>${f('price','number','6rem')}</td></tr>`}).join('')+'</table>':'<p class="muted">Ingen værdipapirer endnu.</p>'}
+$('addAcc').onclick=async()=>{const name=$('newAccName').value.trim();if(!name)return;
+  const{error}=await sb.from('aktie_accounts').insert({name,account_type:$('newAccType').value,owner:$('newAccOwner').value.trim()||null});
+  if(error)return alert(error.message);$('newAccName').value='';reload()};
+document.addEventListener('change',async e=>{const t=e.target;
+  if(t.dataset.a){let v=t.value.trim();const{error}=await sb.from('aktie_accounts').update({[t.dataset.f]:v||null}).eq('id',t.dataset.a);if(error)alert(error.message);else reload()}
+  if(t.dataset.s){const isin=t.dataset.s;let v=t.value.trim();if(v===''||v==null)v=null;else if(t.dataset.f==='ter'||t.dataset.f==='price')v=Number(v.replace(',','.'));
+    const row={isin,name:(secs[isin]||{}).name||(txs.find(x=>x.isin===isin)||{}).security||isin,[t.dataset.f]:v,updated_at:new Date().toISOString()};
+    if(t.dataset.f==='price')row.price_date=new Date().toISOString().slice(0,10);
+    const{error}=await sb.from('aktie_securities').upsert(row);if(error)alert(error.message);else reload()}});
+document.addEventListener('click',async e=>{const id=e.target.dataset.del;if(!id)return;
+  if(!confirm('Slet kontoen og alle dens importerede transaktioner? Det kan ikke fortrydes.'))return;
+  const{error}=await sb.from('aktie_accounts').delete().eq('id',id);if(error)alert(error.message);else reload()});
+
+/* ---------- Import ---------- */
+function decode(buf){const u=new Uint8Array(buf);
+  if(u[0]===0xFF&&u[1]===0xFE)return new TextDecoder('utf-16le').decode(buf);
+  if(u[0]===0xFE&&u[1]===0xFF)return new TextDecoder('utf-16be').decode(buf);
+  return new TextDecoder('utf-8').decode(buf)}
+const num=s=>{if(s==null)return null;s=String(s).replace(/\s|\u00a0/g,'').replace('−','-');if(!s||s==='-')return null;
+  if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');const n=parseFloat(s);return isNaN(n)?null:n};
+const dt=s=>{if(!s)return null;const m=String(s).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[0];
+  const d=String(s).trim().match(/^(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{4})/);return d?`${d[3]}-${d[2].padStart(2,'0')}-${d[1].padStart(2,'0')}`:null};
+function parseNordnet(text){
+  const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(l=>l.trim());
+  const delim=lines[0].includes('\t')?'\t':lines[0].includes(';')?';':',';
+  const split=l=>l.split(delim).map(c=>c.replace(/^"|"$/g,'').trim());
+  const head=split(lines[0]).map(h=>h.toLowerCase());
+  const idx=(...names)=>{for(const n of names){const i=head.findIndex(h=>h===n);if(i>=0)return i}return -1};
+  const c={id:idx('id'),book:idx('bogføringsdag','bogforingsdag'),trade:idx('handelsdag'),depot:idx('depot'),type:idx('transaktionstype'),
+    sec:idx('værdipapirer','vaerdipapirer'),sectype:idx('værdipapirtype','vaerdipapirtype'),isin:idx('isin'),qty:idx('antal'),price:idx('kurs'),
+    fees:idx('samlede afgifter'),cur:idx('valuta'),amt:idx('beløb','belob'),cost:idx('indkøbsværdi','indkobsvaerdi'),res:idx('resultat'),text:idx('transaktionstekst')};
+  if(c.book<0||c.type<0||c.amt<0)throw new Error('Kolonnerne blev ikke genkendt. Er det en Nordnet-transaktionseksport (Bogføringsdag, Transaktionstype, Beløb …)?');
+  return lines.slice(1).map(l=>{const r=split(l);const g=i=>i>=0?r[i]:null;
+    const row={depot:g(c.depot)||'',nordnet_id:g(c.id),booking_date:dt(g(c.book)),trade_date:dt(g(c.trade)),tx_type:g(c.type),security:g(c.sec),
+      sectype:g(c.sectype),isin:g(c.isin)||null,quantity:num(g(c.qty)),price:num(g(c.price)),fees:num(g(c.fees)),currency:g(c.cur),
+      amount:num(g(c.amt)),purchase_value:num(g(c.cost)),result:num(g(c.res)),note:g(c.text)};
+    if(!row.nordnet_id)row.nordnet_id='h:'+[row.booking_date,row.tx_type,row.isin,row.quantity,row.amount,row.depot,g(c.text)].join('|');
+    return row}).filter(r=>r.booking_date)}
+let pending=null;
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+  try{pending=parseNordnet(decode(await f.arrayBuffer()))}catch(err){$('importPreview').innerHTML=`<div class="tip bad">${esc(err.message)}</div>`;return}
+  const depots=[...new Set(pending.map(r=>r.depot))];
+  if(!accounts.length){$('importPreview').innerHTML='<div class="tip warn">Opret mindst én konto under «Konti &amp; værdipapirer» først.</div>';return}
+  $('importPreview').innerHTML=`<p>${pending.length} transaktioner fundet. Vælg hvilken konto hver Nordnet-depot hører til:</p><table><tr><th>Nordnet-depot</th><th>Transaktioner</th><th>Periode</th><th>Noter (eksempler)</th><th>Konto</th></tr>`+
+    depots.map((d,i)=>{const m=accounts.find(a=>a.nordnet_match&&a.nordnet_match===d);
+      const rs=pending.filter(r=>r.depot===d),ds=rs.map(r=>r.booking_date).sort(),nt=[...new Set(rs.map(r=>r.note).filter(n=>n&&!/^(FM-|Internal)/i.test(n)))].slice(0,3).join(', ');
+      return`<tr><td>${esc(d)||'(tom)'}</td><td>${rs.length}</td><td>${ds[0]} – ${ds[ds.length-1]}</td><td class="muted">${esc(nt)}</td><td><select data-dep="${esc(d)}">${accounts.map(a=>`<option value="${a.id}"${m&&m.id===a.id?' selected':''}>${esc(a.name)}</option>`).join('')}</select></td></tr>`}).join('')+
+    '</table><div class="row"><button id="doImport">Importér</button></div><div id="impMsg" class="muted"></div>';
+  $('doImport').onclick=runImport};
+async function runImport(){
+  const map={};document.querySelectorAll('[data-dep]').forEach(s=>map[s.dataset.dep]=s.value);
+  $('doImport').disabled=true;$('impMsg').textContent='Importerer…';
+  try{
+    for(const[d,id]of Object.entries(map)){const a=accounts.find(x=>x.id===id);
+      if(d&&a&&a.nordnet_match!==d&&!a.nordnet_match)await sb.from('aktie_accounts').update({nordnet_match:d}).eq('id',id)}
+    const rows=pending.map(r=>({account_id:map[r.depot],nordnet_id:r.nordnet_id,booking_date:r.booking_date,trade_date:r.trade_date,tx_type:r.tx_type,
+      security:r.security,isin:r.isin,quantity:r.quantity,price:r.price,fees:r.fees,currency:r.currency,amount:r.amount,purchase_value:r.purchase_value,result:r.result,note:r.note}));
+    const seen=new Set();const uniq=rows.filter(r=>{const k=r.account_id+r.nordnet_id;if(seen.has(k))return false;seen.add(k);return true});
+    for(let i=0;i<uniq.length;i+=500){const{error}=await sb.from('aktie_transactions').upsert(uniq.slice(i,i+500),{onConflict:'account_id,nordnet_id',ignoreDuplicates:true});if(error)throw error}
+    // værdipapirer
+    const kindOf=t=>/etf/i.test(t||'')?'etf':/aktie/i.test(t||'')?'aktie':/fond/i.test(t||'')?'fond':/obl/i.test(t||'')?'obligation':null;
+    const sm={};pending.forEach(r=>{if(r.isin&&!secs[r.isin]&&!sm[r.isin])sm[r.isin]={isin:r.isin,name:r.security,kind:kindOf(r.sectype)}});
+    if(Object.keys(sm).length){const{error}=await sb.from('aktie_securities').upsert(Object.values(sm),{onConflict:'isin',ignoreDuplicates:true});if(error)throw error}
+    $('impMsg').textContent='Færdig.';pending=null;await reload();
+  }catch(e){console.error(e);$('impMsg').textContent='Fejl: '+(e.message||e);$('doImport').disabled=false}}
+if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
