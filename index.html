@@ -607,7 +607,7 @@ $('aiBtn').onclick=async()=>{
   try{
     const{data,error}=await sb.functions.invoke('aktie-analyse',{body:{summary:aiSummary()}});
     if(error)throw error;
-    if(data.error==='no_key')$('aiOut').innerHTML='<div class="tip warn"><div><b>API-nøgle mangler</b>Læg din Anthropic API-nøgle ind som secret <code>ANTHROPIC_API_KEY</code> i Supabase (Edge Functions → Secrets), og prøv igen.</div></div>';
+    if(data.error==='no_key')$('aiOut').innerHTML='<div class="tip warn"><div><b>API-nøgle mangler</b>Læg din Anthropic API-nøgle ind som secret <code>AKTIE_ANTHROPIC_API_KEY</code> i Supabase (Edge Functions → Secrets), og prøv igen.</div></div>';
     else if(data.error==='anthropic')$('aiOut').innerHTML=`<div class="tip bad"><div><b>Claude API fejlede (${esc(data.status)})</b>${esc(data.message||'')}</div></div>`;
     else if(data.error)throw new Error(data.error);
     else{const ts=new Date().toLocaleString('da-DK');showAI(data.result,ts);try{localStorage.setItem('aktier.ai',JSON.stringify({r:data.result,ts}))}catch{}}
