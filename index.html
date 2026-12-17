@@ -159,6 +159,7 @@ a{color:var(--accent)}
   <div class="cards" id="kontiCards"></div>
   <div class="grid2"><div class="box"><h2>Pr. ejer</h2><div id="ownerTable"></div></div>
   <div class="box"><h2>Værdi pr. ejer</h2><div class="chartbox"><canvas id="chOwner2"></canvas></div></div></div>
+  <div class="box" id="rulesBox"></div>
 </div>
 <div class="panel" id="p-vp">
   <div class="box"><div class="row" style="justify-content:space-between;margin-top:0"><h2 style="margin:0">Værdipapirer</h2><label class="muted"><input type="checkbox" id="vpHeld" checked> Kun nuværende beholdning</label></div><div id="vpTable"></div></div>
@@ -255,6 +256,7 @@ async function reload(){
     accounts=await fetchAll('aktie_accounts','created_at');
     secs=Object.fromEntries((await fetchAll('aktie_securities','isin')).map(s=>[s.isin,s]));
     txs=await fetchAll('aktie_transactions','booking_date,nordnet_id');
+    try{rules=Object.fromEntries((await fetchAll('aktie_rules','key')).map(r=>[r.key,r]))}catch(e){console.warn('rules',e)}
     hist={};(await fetchAll('aktie_price_history','isin,price_date')).forEach(r=>(hist[r.isin]=hist[r.isin]||[]).push({d:r.price_date,p:+r.price}));
     $('status').textContent=`${txs.length} transaktioner · ${accounts.length} konti`;buildPeriod();
   }catch(e){console.error(e);$('status').textContent='Kunne ikke hente data: '+e.message}
@@ -397,7 +399,7 @@ function renderAll(){
   chart('chKind','doughnut',Object.keys(k),Object.values(k));chart('chReg','doughnut',Object.keys(r),Object.values(r));
   $('tips').innerHTML=tips(holdings,value);
   $('placement').innerHTML=placement(holdings);
-  renderFordelingExtras(holdings);renderKonti(R);renderVP(R);if(detail)renderDetail();
+  renderFordelingExtras(holdings);renderKonti(R);renderVP(R);if(detail)renderDetail();applyRuleText();
   renderSetup(holdings)}
 
 function tips(h,total){
@@ -443,7 +445,7 @@ function placement(h){
 
 /* ---------- Setup ---------- */
 function renderSetup(holdings){
-  $('accSetup').innerHTML=accounts.length?`<table><tr><th>Navn</th><th>Type</th><th>Ejer</th><th>Barn</th><th>Nordnet-konto/depot (match)</th><th></th></tr>`+accounts.map(a=>`<tr><td><input value="${esc(a.name)}" data-a="${a.id}" data-f="name"></td><td><select data-a="${a.id}" data-f="account_type">${Object.entries(ACC_TYPES).map(([k,v])=>`<option value="${k}"${k===a.account_type?' selected':''}>${v}</option>`).join('')}</select></td><td><input value="${esc(a.owner)}" data-a="${a.id}" data-f="owner"></td><td><input type="checkbox" ${a.child?'checked':''} data-a="${a.id}" data-f="child" style="width:auto!important;min-width:0"></td><td><input value="${esc(a.nordnet_match)}" data-a="${a.id}" data-f="nordnet_match"></td><td><button class="secondary" data-del="${a.id}">Slet</button></td></tr>`).join('')+'</table>':'<p class="muted">Ingen konti endnu.</p>';
+  $('accSetup').innerHTML=accounts.length?`<table><tr><th>Navn</th><th>Type</th><th>Ejer</th><th>Barn</th><th title="Kun aldersopsparing: højst 7 år til folkepensionsalderen giver højere årligt loft">≤ 7 år til pension</th><th>Nordnet-konto/depot (match)</th><th></th></tr>`+accounts.map(a=>`<tr><td><input value="${esc(a.name)}" data-a="${a.id}" data-f="name"></td><td><select data-a="${a.id}" data-f="account_type">${Object.entries(ACC_TYPES).map(([k,v])=>`<option value="${k}"${k===a.account_type?' selected':''}>${v}</option>`).join('')}</select></td><td><input value="${esc(a.owner)}" data-a="${a.id}" data-f="owner"></td><td><input type="checkbox" ${a.child?'checked':''} data-a="${a.id}" data-f="child" style="width:auto!important;min-width:0"></td><td>${a.account_type==='aldersopsparing'?`<input type="checkbox" ${a.near_pension?'checked':''} data-a="${a.id}" data-f="near_pension" style="width:auto!important;min-width:0">`:''}</td><td><input value="${esc(a.nordnet_match)}" data-a="${a.id}" data-f="nordnet_match"></td><td><button class="secondary" data-del="${a.id}">Slet</button></td></tr>`).join('')+'</table>':'<p class="muted">Ingen konti endnu.</p>';
   const isins=[...new Set([...holdings.map(h=>h.isin),...Object.keys(secs)])];
   $('secSetup').innerHTML=isins.length?`<table><tr><th>Navn</th><th>Type</th><th>Region</th><th>Udbytte</th><th>Positivliste</th><th>ÅOP %</th><th>Yahoo-symbol</th><th>Kurs (DKK)</th></tr>`+isins.map(i=>{const s=secs[i]||{isin:i};const nm=s.name||(holdings.find(h=>h.isin===i)||{}).name||i;
     const f=(k,t='text',w='')=>`<input type="${t}" ${t==='number'?'step="any"':''} style="width:${w||'9rem'}" value="${esc(s[k])}" data-s="${esc(i)}" data-f="${k}">`;
@@ -546,9 +548,46 @@ function renderFordelingExtras(holdings){
   $('conc').textContent=ag.length?`Største position: ${pct(sh(1))} · Top 3: ${pct(sh(3))} · Top 5: ${pct(sh(5))} · Top 10: ${pct(sh(10))} (${ag.length} papirer)`:'';
   const p=ag.slice(0,10),rest=ag.slice(10).reduce((s,x)=>s+x.value,0);
   chart('chSecPie','doughnut',[...p.map(x=>x.name),...(rest?['Øvrige']:[])],[...p.map(x=>Math.round(x.value)),...(rest?[Math.round(rest)]:[])])}
+function loftInfo(a){
+  const mine=txs.filter(t=>t.account_id===a.id);const yr=String(new Date().getFullYear());
+  const sumBy=(f)=>mine.filter(f).reduce((s,t)=>s+(+t.amount||0),0);
+  const ty=t=>(t.tx_type||'').toUpperCase();
+  if(a.account_type==='aktiesparekonto'){
+    const ins=sumBy(t=>ty(t)==='INDSÆTTELSE'&&+t.amount>0),outs=Math.abs(sumBy(t=>ty(t)==='HÆVNING'&&+t.amount<0));
+    const used=Math.max(0,ins-outs),loft=RV('ask_loft'),r=rules.ask_loft;
+    return{title:'Indskudsloft',used,loft,rem:loft-used,year:r&&r.year||2026,src:r&&r.source_url,conf:r&&r.confidence,
+      note:`Beregnet som indsætninger (${kr(ins)}) minus hævninger (${kr(outs)}) fra de importerede transaktioner, opgjort over hele kontoens levetid. Tjek det præcise tal hos Nordnet. Gevinster tæller ikke med.`}}
+  if(a.account_type==='aldersopsparing'){
+    const dep=sumBy(t=>(ty(t)==='INDBETALING'||ty(t)==='INDSÆTTELSE')&&+t.amount>0&&(t.booking_date||'').startsWith(yr));
+    const key=a.near_pension?'ald_loft_naer':'ald_loft_basis',loft=RV(key),r=rules[key];
+    return{title:`Indbetalingsloft ${yr}`,used:dep,loft,rem:loft-dep,year:r&&r.year||2026,src:r&&r.source_url,conf:r&&r.confidence,
+      note:`Årligt loft ${a.near_pension?'for højst 7 år til folkepensionsalderen':'for mere end 7 år til folkepensionsalderen'}. Ændr under «Konti & værdipapirer» (kolonnen «≤ 7 år til pension»). Højere loft gælder ikke ved 10-års-reglen. Indbetalt i år ifølge importerede transaktioner.`}}
+  return null}
+function loftBar(l,compact){
+  if(!l)return'';const p=Math.max(0,Math.min(1,l.used/l.loft)),col=l.rem<0?'#ff6b6b':p>.9?'#f5b942':'var(--accent)';
+  const over=l.rem<0?` <span class="chip neg">over loftet med ${kr(-l.rem)}</span>`:'';
+  return`<div style="margin-top:.7rem"><div class="muted" style="display:flex;justify-content:space-between;gap:.5rem"><span>${l.title}</span><span>${kr(l.used)} af ${kr(l.loft)}</span></div><div style="height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin:.3rem 0"><div style="width:${(p*100).toFixed(1)}%;height:100%;background:${col}"></div></div><div style="font-size:.9rem"><b>${l.rem>=0?kr(l.rem)+' tilbage':'Ingen plads tilbage'}</b>${over}</div>${compact?'':`<div class="muted" style="margin-top:.4rem">${esc(l.note)} Regel for ${l.year}${l.src?` · <a href="${esc(l.src)}" target="_blank" rel="noopener">kilde</a>`:''}${l.conf==='usikker'?' · <span class="chip amb">usikkert, tjek kilden</span>':''}</div>`}</div>`}
+function renderRules(){
+  const el=$('rulesBox');if(!el)return;const rs=Object.values(rules).sort((a,b)=>a.key.localeCompare(b.key));
+  const last=rs.reduce((m,r)=>Math.max(m,r.checked_at?Date.parse(r.checked_at):0),0);
+  const fv=r=>r.unit==='%'?pc(+r.value)+' %':fmt(+r.value)+' kr.';
+  const chip=r=>`<span class="chip ${r.confidence==='høj'?'':'amb'}">${esc(r.confidence)}</span>`;
+  el.innerHTML=`<div class="row" style="justify-content:space-between;margin-top:0"><h2 style="margin:0">Regler og lofter appen bruger</h2><button class="secondary" id="rulesBtn">Opdatér nu</button></div><p class="muted">${last?'Sidst slået op: '+new Date(last).toLocaleString('da-DK'):'Endnu ikke slået op automatisk. Værdierne er startværdier.'}. Opslaget køres automatisk, når du trykker «Analysér portefølje», og erstatter kun en værdi, hvis en officiel kilde bekræfter den. Er et fund usikkert, beholdes den gamle værdi, og forslaget vises her.</p><div class="scroll"><table><tr><th>Regel</th><th class="n">Værdi</th><th>År</th><th>Sikkerhed</th><th>Kilde / note</th></tr>`+rs.map(r=>`<tr><td>${esc(r.label)}</td><td class="n">${fv(r)}</td><td>${r.year}</td><td>${chip(r)}</td><td style="white-space:normal">${r.source_url?`<a href="${esc(r.source_url)}" target="_blank" rel="noopener">${esc((new URL(r.source_url).hostname||'').replace(/^www\./,''))}</a> · `:''}${esc(r.source_note||'')}${r.proposed_note?`<div class="muted">${esc(r.proposed_note)}${r.proposed_value!=null?' Forslag: '+(r.unit==='%'?pc(+r.proposed_value)+' %':fmt(+r.proposed_value)+' kr.'):''}</div>`:''}</td></tr>`).join('')+'</table></div><div id="rulesMsg" class="muted"></div>';
+  $('rulesBtn').onclick=()=>refreshRules(true)}
+async function refreshRules(force){
+  const m=$('rulesMsg'),b=$('rulesBtn');if(b)b.disabled=true;if(m)m.textContent='Slår regler op … det kan tage et halvt minut.';
+  try{const{data,error}=await sb.functions.invoke('aktie-regler',{body:{force:!!force}});
+    if(error)throw error;
+    if(data&&data.error==='no_key'){if(m)m.textContent='API-nøgle mangler (AKTIE_ANTHROPIC_API_KEY).';return}
+    if(data&&data.error)throw new Error(data.error+(data.detail?': '+data.detail:''));
+    rules=Object.fromEntries((await fetchAll('aktie_rules','key')).map(r=>[r.key,r]));renderAll();
+    if(data&&data.report){const n=data.report.filter(x=>x.status==='opdateret').length,u=data.report.filter(x=>x.status==='usikker').length,c=data.report.filter(x=>x.changed).length;const mm=$('rulesMsg');if(mm)mm.textContent=`Færdig: ${n} bekræftet (${c} ændret), ${u} usikre, resten ikke fundet.`}
+  }catch(e){console.warn(e);if($('rulesMsg'))$('rulesMsg').textContent='Opslaget fejlede ('+(e.message||e)+'). Bruger de gemte værdier.'}
+  finally{const bb=$('rulesBtn');if(bb)bb.disabled=false}}
 function renderKonti(R){
   $('kontiCards').innerHTML=accounts.map(a=>{const x=R.acc[a.id]||{};const un=(x.value||0)-(x.cost||0);
-    return`<div class="card" data-open="acc:${a.id}" style="cursor:pointer"><div class="l">${esc(a.name)}</div><div class="v">${kr(x.value||0)}</div><div class="muted" style="margin-top:.7rem"><span class="chip mut">${ACC_TYPES[a.account_type]}</span> ${esc(a.owner||'')}</div><div class="muted" style="margin-top:.5rem">${x.cost?`<span class="${cls(un)}">${kr(un)} (${pct(un/x.cost)})</span> siden køb`:'Ingen beholdning'}</div></div>`}).join('');
+    return`<div class="card" data-open="acc:${a.id}" style="cursor:pointer"><div class="l">${esc(a.name)}</div><div class="v">${kr(x.value||0)}</div><div class="muted" style="margin-top:.7rem"><span class="chip mut">${ACC_TYPES[a.account_type]}</span> ${esc(a.owner||'')}</div><div class="muted" style="margin-top:.5rem">${x.cost?`<span class="${cls(un)}">${kr(un)} (${pct(un/x.cost)})</span> siden køb`:'Ingen beholdning'}</div>${loftBar(loftInfo(a),true)}</div>`}).join('');
+  renderRules();applyRuleText($('p-konti'));
   const own={};accounts.forEach(a=>{const x=R.acc[a.id]||{};const k=a.owner||'Ukendt';const o=own[k]||(own[k]={value:0,cost:0,div:0,real:0});o.value+=x.value||0;o.cost+=x.cost||0;o.div+=x.div||0;o.real+=x.realized||0});
   $('ownerTable').innerHTML='<table><tr><th>Ejer</th><th class="n">Værdi</th><th class="n">Anskaffelse</th><th class="n">Urealiseret</th><th class="n">Realiseret</th><th class="n">Udbytter</th></tr>'+Object.entries(own).map(([k,o])=>`<tr><td>${esc(k)}</td><td class="n">${kr(o.value)}</td><td class="n">${kr(o.cost)}</td><td class="n ${cls(o.value-o.cost)}">${kr(o.value-o.cost)}</td><td class="n ${cls(o.real)}">${kr(o.real)}</td><td class="n">${kr(o.div)}</td></tr>`).join('')+'</table>';
   chart('chOwner2','doughnut',Object.keys(own),Object.values(own).map(o=>Math.round(o.value)))}
@@ -559,10 +598,21 @@ function renderVP(R){
   $('vpTable').innerHTML=rows.length?'<table><tr><th>Værdipapir</th><th>Type</th><th>Region</th><th class="n">Antal</th><th class="n">Værdi</th><th class="n">Urealiseret</th><th class="n">Realiseret</th><th class="n">Udbytter</th><th>Første handel</th><th>Sidste handel</th></tr>'+rows.map(x=>{const h=held[x.isin]||{qty:0,value:0,cost:0},s=secs[x.isin]||{};
     return`<tr data-open="sec:${esc(x.isin)}" style="cursor:pointer"><td>${esc(nm(x.isin,x.name))}<div class="muted">${esc(x.name)} · ${esc(x.isin)}</div></td><td>${esc(KINDS[s.kind]||'–')}</td><td>${esc(s.region||'–')}</td><td class="n">${h.qty?fmt(h.qty,2):'–'}</td><td class="n">${h.qty?kr(h.value):'–'}</td><td class="n ${cls(h.value-h.cost)}">${h.qty?kr(h.value-h.cost):'–'}</td><td class="n ${cls(x.real)}">${kr(x.real)}</td><td class="n">${kr(x.div)}</td><td style="white-space:nowrap">${esc(x.first)}</td><td style="white-space:nowrap">${esc(x.last)}</td></tr>`}).join('')+'</table>':'<p class="muted">Ingen værdipapirer.</p>'}
 $('vpHeld').onchange=()=>renderAll();
-const ACC_TAX={aktiesparekonto:'17 % lagerskat af årets afkast. Tab kan kun bruges inden for kontoen.',frie_midler:'Aktier: 27/42 % ved salg og udbytte. ETF/fonde: ofte lagerbeskatning.',aldersopsparing:'15,3 % pensionsafkastskat årligt. Udbetaling er skattefri.',ratepension:'15,3 % pensionsafkastskat årligt. Fradrag ved indbetaling.',selskab:'Særlige selskabsregler.',boerneopsparing:'Børneopsparing: se skat.dk for regler.',andet:''};
+const DEF_RULES={ask_loft:174200,ald_loft_basis:9900,ald_loft_naer:64200,ratepension_loft:68700,personfradrag:54100,aktie_progression:79400,aktie_sats_lav:27,aktie_sats_hoj:42,ask_sats:17,pal_sats:15.3};
+let rules={};
+const RV=k=>{const r=rules[k];return r&&isFinite(+r.value)?+r.value:DEF_RULES[k]};
+const pc=v=>String(v).replace('.',',');
+function accTaxText(t){const T={aktiesparekonto:`${pc(RV('ask_sats'))} % lagerskat af årets afkast. Tab kan kun bruges inden for kontoen.`,frie_midler:`Aktier: ${RV('aktie_sats_lav')}/${RV('aktie_sats_hoj')} % ved salg og udbytte. ETF/fonde: ofte lagerbeskatning.`,aldersopsparing:`${pc(RV('pal_sats'))} % pensionsafkastskat årligt. Udbetaling er skattefri.`,ratepension:`${pc(RV('pal_sats'))} % pensionsafkastskat årligt. Fradrag ved indbetaling.`,selskab:'Særlige selskabsregler.',boerneopsparing:'Børneopsparing: se skat.dk for regler.',andet:''};return T[t]}
+const ACC_TAX=new Proxy({},{get:(_,k)=>accTaxText(k)});
+/* Erstat faste tal i den viste tekst, når årets regler afviger fra standardtal */
+function applyRuleText(root=document.body){
+  const pairs=[[/(?<![\d.,])174\.200/g,fmt(RV('ask_loft'))],[/(?<![\d.,])54\.100/g,fmt(RV('personfradrag'))],[/(?<![\d.,])79\.400/g,fmt(RV('aktie_progression'))],[/(?<![\d.,])27\/42 %/g,RV('aktie_sats_lav')+'/'+RV('aktie_sats_hoj')+' %'],[/(?<![\d.,])17 %/g,pc(RV('ask_sats'))+' %'],[/(?<![\d.,])15,3 %/g,pc(RV('pal_sats'))+' %']];
+  if(Object.keys(DEF_RULES).every(k=>RV(k)===DEF_RULES[k]))return;
+  const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);const nodes=[];while(w.nextNode())nodes.push(w.currentNode);
+  nodes.forEach(n=>{if(n.parentNode&&/SCRIPT|STYLE|TEXTAREA/.test(n.parentNode.nodeName))return;let t=n.nodeValue,o=t;pairs.forEach(([re,to])=>{t=t.replace(re,to)});if(t!==o)n.nodeValue=t})}
 function openDetail(kind,id){detail={kind,id};document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='p-detail'));
   const parent=kind==='acc'?'konti':'vp';document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('active',b.dataset.t===parent));
-  $('crumb').textContent=(kind==='acc'?'Konti / ':'Værdipapirer / ')+(kind==='acc'?(accounts.find(a=>a.id===id)||{}).name:nm(id,id));renderDetail();window.scrollTo(0,0)}
+  $('crumb').textContent=(kind==='acc'?'Konti / ':'Værdipapirer / ')+(kind==='acc'?(accounts.find(a=>a.id===id)||{}).name:nm(id,id));renderDetail();applyRuleText($('detail'));window.scrollTo(0,0)}
 document.addEventListener('click',e=>{const el=e.target.closest('[data-open]');if(!el||e.target.closest('input,select,button'))return;const[k,id]=el.dataset.open.split(':');openDetail(k,id)});
 const kpi=(l,v,c='',chipTxt='')=>`<div class="card"><div class="l">${l}</div><div class="v ${c}">${v}${chipTxt}</div></div>`;
 function txTable(list){return list.length?'<div class="scroll"><table><tr><th>Dato</th><th>Konto</th><th>Type</th><th>Værdipapir</th><th class="n">Antal</th><th class="n">Kurs</th><th class="n">Beløb</th><th>Note</th></tr>'+list.map(t=>`<tr><td style="white-space:nowrap">${esc(t.booking_date)}</td><td>${esc(accName(t.account_id))}</td><td>${esc(t.tx_type)}</td><td>${esc(t.isin?nm(t.isin,t.security):t.security||'')}</td><td class="n">${t.quantity?fmt(t.quantity,2):''}</td><td class="n">${t.price?fmt(t.price,2):''}</td><td class="n ${cls(t.amount)}">${kr(t.amount)}</td><td class="muted">${esc(t.note||'')}</td></tr>`).join('')+'</table></div>':'<p class="muted">Ingen transaktioner.</p>'}
@@ -573,6 +623,7 @@ function renderDetail(){
     const R=compute({acc:a.id}),x=R.acc[a.id]||{},un=(x.value||0)-(x.cost||0);
     const list=txs.filter(t=>t.account_id===a.id).sort((p,q)=>(q.booking_date||'').localeCompare(p.booking_date||'')).slice(0,100);
     root.innerHTML=back+`<h1 class="hello">${esc(a.name)}</h1><p class="sub">${ACC_TYPES[a.account_type]}${a.child?' (barn)':''} · ${esc(a.owner||'')} · ${esc(ACC_TAX[a.account_type]||'')}${a.child?' Barn: personfradrag ca. 54.100 kr. mod kapitalindkomst (ikke på aktiesparekonto); forældres gaver: udbytte/renter beskattes hos forældrene.':''}</p>
+    ${loftInfo(a)?`<div class="box"><h2>Plads tilbage på kontoen</h2>${loftBar(loftInfo(a),false)}</div>`:''}
     <div class="cards">${kpi('Markedsværdi',kr(x.value||0))}${kpi('Anskaffelsessum',kr(x.cost||0))}${kpi('Urealiseret',kr(un),cls(un),x.cost?`<span class="chip ${un<0?'neg':''}">${pct(un/x.cost)}</span>`:'')}${kpi('Realiseret',kr(x.realized||0),cls(x.realized))}${kpi('Udbytter (netto)',kr(x.div||0),cls(x.div))}${kpi('Gebyrer og skat',kr(x.fees||0),cls(x.fees))}${kpi('Indbetalt',kr(x.deposits||0))}${kpi('Hævet',kr(x.withdrawals||0))}${kpi('Interne overførsler (netto)',kr(x.transfers||0),cls(x.transfers))}${kpi('Positioner',R.holdings.length)}</div>
     <div class="box"><h2>Værdi, anskaffelse og indskud over tid</h2><div class="chartbox" style="height:320px"><canvas id="chDVal"></canvas></div></div>
     <div class="grid2"><div class="box"><h2>Fordeling</h2><div class="chartbox"><canvas id="chDPos"></canvas></div></div><div class="box"><h2>Gevinst/tab pr. position</h2><div class="chartbox"><canvas id="chDGain"></canvas></div></div>
@@ -615,7 +666,7 @@ function aiSummary(){
   const pos=Object.values(m).sort((a,b)=>b.vaerdi-a.vaerdi).slice(0,40).map(o=>({...o,vaerdi:Math.round(o.vaerdi),andel_pct:+(o.vaerdi/total*100).toFixed(1),afkast_pct:o.anskaffelse?+((o.vaerdi/o.anskaffelse-1)*100).toFixed(1):null,anskaffelse:undefined}));
   const types={};hs.forEach(h=>{const t=ACC_TYPES[accType(h.account_id)]||'Ukendt';types[t]=(types[t]||0)+Math.round(h.value)});
   const sum=k=>Object.values(R.acc).reduce((s,a)=>s+(a[k]||0),0);
-  return{samlet_vaerdi:Math.round(total),antal_papirer:pos.length,positioner:pos,vaerdi_pr_kontotype:types,realiseret_i_alt:Math.round(sum('realized')),udbytter_i_alt:Math.round(sum('div')),gebyrer_og_skat_i_alt:Math.round(sum('fees'))}}
+  return{regler_brugt:Object.fromEntries(Object.entries(rules).map(([k,r])=>[r.label,{vaerdi:+r.value,enhed:r.unit,aar:r.year,sikkerhed:r.confidence}])),samlet_vaerdi:Math.round(total),antal_papirer:pos.length,positioner:pos,vaerdi_pr_kontotype:types,realiseret_i_alt:Math.round(sum('realized')),udbytter_i_alt:Math.round(sum('div')),gebyrer_og_skat_i_alt:Math.round(sum('fees'))}}
 function showAI(r,ts){
   const li=a=>(a||[]).map(x=>`<li>${esc(x)}</li>`).join('');
   $('aiOut').innerHTML=`<p>${esc(r.resume||'')}</p><div class="grid2" style="margin:1rem 0"><div><b>Fordeling</b><ul>${li(r.fordeling)}</ul></div><div><b>Risici</b><ul>${li(r.risici)}</ul></div></div>`+
@@ -623,7 +674,9 @@ function showAI(r,ts){
    `<p class="muted">Genereret ${esc(ts)} af Claude ud fra et resumé. Ikke personlig rådgivning, og kurs- og skattetal er fra appen.</p>`}
 try{const c=JSON.parse(localStorage.getItem('aktier.ai')||'null');if(c)showAI(c.r,c.ts)}catch{}
 $('aiBtn').onclick=async()=>{
-  const b=$('aiBtn');b.disabled=true;$('aiOut').innerHTML='<p class="muted">Analyserer …</p>';
+  const b=$('aiBtn');b.disabled=true;$('aiOut').innerHTML='<p class="muted">Tjekker årets regler og lofter …</p>';
+  try{await refreshRules(false)}catch(e){console.warn(e)}
+  $('aiOut').innerHTML='<p class="muted">Analyserer …</p>';
   try{
     const{data,error}=await sb.functions.invoke('aktie-analyse',{body:{summary:aiSummary()}});
     if(error)throw error;
