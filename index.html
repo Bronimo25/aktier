@@ -21,7 +21,7 @@
 :root[data-theme="light"]{--pos:color-mix(in srgb,var(--accent) 72%,#000)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--frame);color:var(--ink);font-family:Inter,system-ui,sans-serif;font-size:15px}
-.shell{display:grid;grid-template-columns:270px 1fr;max-width:1500px;margin:0 auto;min-height:100vh;background:var(--bg)}
+.shell{display:grid;grid-template-columns:270px 1fr;max-width:1760px;margin:0 auto;min-height:100vh;background:var(--bg)}
 @media(min-width:1100px){body{padding:28px}.shell{min-height:calc(100vh - 56px);border-radius:28px;overflow:hidden;box-shadow:var(--shadow)}}
 .side{background:var(--side);border-right:1px solid var(--line);padding:26px 20px;display:flex;flex-direction:column;gap:4px}
 .brand{display:flex;align-items:center;gap:12px;font-size:1.5rem;font-weight:600;margin:0 6px 22px;letter-spacing:-.01em}
@@ -60,6 +60,7 @@ table{width:100%;border-collapse:collapse;font-size:.9rem}
 th,td{padding:.8rem .7rem;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
 tr:last-child td{border-bottom:none}
 th{font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--th);font-weight:600}
+.wraptbl{table-layout:fixed}.wraptbl td,.wraptbl th{white-space:normal;vertical-align:top;line-height:1.5}.wraptbl td:first-child{font-weight:600;overflow-wrap:anywhere}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .scroll{overflow-x:auto}
 input,select{font:inherit;font-size:.9rem;padding:.6rem .8rem;border:1px solid var(--bdr2);border-radius:12px;background:var(--field);color:var(--ink)}
@@ -136,15 +137,15 @@ a{color:var(--accent)}
 
 <div class="panel" id="p-skat">
   <div class="box"><h2>Ligger dine værdipapirer på de rigtige konti?</h2><div id="placement"></div></div>
-  <div class="box"><h2>Skatteregler pr. kontotype (2026)</h2><div class="scroll"><table>
-    <tr><th>Konto</th><th>Skat</th><th>Pointe</th></tr>
+  <div class="box"><h2>Skatteregler pr. kontotype (2026)</h2><table class="wraptbl">
+    <tr><th style="width:24%">Konto</th><th style="width:34%">Skat</th><th>Pointe</th></tr>
     <tr><td>Aktiesparekonto</td><td>17 % af årets afkast (lager), uanset salg</td><td>Bedst til ETF'er og udbyttebetalende aktier. Indskudsloft – tjek aktuelt loft på skat.dk. Tab kan kun modregnes inden for kontoen.</td></tr>
     <tr><td>Frie midler (aktier)</td><td>Aktieindkomst: 27 % op til 79.400 kr. (enlig; 158.800 gift), 42 % over. Beskattes ved salg/udbytte</td><td>Realisation: skat først ved salg. Tab kan fradrages i aktiegevinster.</td></tr>
     <tr><td>Frie midler (ETF/investeringsforeninger)</td><td>Ofte lagerbeskatning: årlig skat af kursstigning, også uden salg</td><td>Skat uden at have solgt og likviditetstræk. Typisk dårligt sted for akkumulerende ETF'er.</td></tr>
     <tr><td>Ratepension / livrente</td><td>Pensionsafkastskat 15,3 % af afkast årligt</td><td>Fradrag ved indbetaling, beskatning ved udbetaling. God til obligationer og udbytte.</td></tr>
     <tr><td>Aldersopsparing</td><td>15,3 % PAL årligt; udbetaling skattefri (ingen fradrag)</td><td>God til langsigtede aktie-ETF'er.</td></tr>
     <tr><td>Selskabsdepot</td><td>Datterselskabs-/koncernaktier skattefri, porteføljeaktier beskattes efter særlige regler</td><td>Individuelt – tal med revisor.</td></tr>
-  </table></div>
+  </table>
   <p class="muted">Kilder: skat.dk og aktuelle satsoversigter. Satser og grænser ændres – tjek altid skat.dk før beslutninger.</p></div>
 </div>
 
