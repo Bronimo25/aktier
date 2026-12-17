@@ -107,6 +107,7 @@ a{color:var(--accent)}
 <button data-t="fordeling"><svg viewBox="0 0 24 24"><path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg>Fordeling</button>
 <div class="sec">Analyse</div>
 <button data-t="skat"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>Skat &amp; konti</button>
+<button data-t="plan"><svg viewBox="0 0 24 24"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M7 15l4-5 3 3 5-7"/></svg>Plan &amp; mål</button>
 <div class="sec">Admin</div>
 <button data-t="import"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/></svg>Import</button>
 <button data-t="setup"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2-1.2L14 3h-4l-.6 2.7a7 7 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2 1.2L10 21h4l.6-2.7a7 7 0 0 0 2-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg>Konti &amp; værdipapirer</button>
@@ -165,6 +166,13 @@ a{color:var(--accent)}
   <div class="box"><div class="row" style="justify-content:space-between;margin-top:0"><h2 style="margin:0">Værdipapirer</h2><label class="muted"><input type="checkbox" id="vpHeld" checked> Kun nuværende beholdning</label></div><div id="vpTable"></div></div>
 </div>
 <div class="panel" id="p-detail"><div id="detail"></div></div>
+<div class="panel" id="p-plan">
+  <div class="box" id="planTax"></div>
+  <div class="box" id="planProj"></div>
+  <div class="box" id="planReb"></div>
+  <div class="box" id="planIdx"></div>
+</div>
+
 <div class="panel" id="p-skat">
   <div class="box"><h2>Ligger dine værdipapirer på de rigtige konti?</h2><div id="placement"></div></div>
   <div class="box"><h2>Skatteregler pr. kontotype (2026)</h2><table class="wraptbl">
@@ -399,7 +407,7 @@ function renderAll(){
   chart('chKind','doughnut',Object.keys(k),Object.values(k));chart('chReg','doughnut',Object.keys(r),Object.values(r));
   $('tips').innerHTML=tips(holdings,value);
   $('placement').innerHTML=placement(holdings);
-  renderFordelingExtras(holdings);renderKonti(R);renderVP(R);if(detail)renderDetail();applyRuleText();
+  renderFordelingExtras(holdings);renderKonti(R);renderVP(R);if(detail)renderDetail();applyRuleText();renderPlan();
   renderSetup(holdings)}
 
 function tips(h,total){
@@ -443,10 +451,126 @@ function placement(h){
   if(!out.length)T('ok','Ingen oplagte fejlplaceringer','Ud fra de registrerede typer ligger dine papirer fornuftigt.');
   return out.join('')+'<p class="muted">Heuristik ud fra kontotype og værdipapirtype. Verificér med skat.dk eller en rådgiver før du flytter noget (flytning kan udløse beskatning).</p>'}
 
+/* ---------- Plan: skat, fremskrivning, rebalancering, indeks ---------- */
+const BENCH='IE00B4L5Y983';
+let PS={};try{PS=JSON.parse(localStorage.getItem('aktier.plan')||'{}')}catch{}
+const savePS=()=>{try{localStorage.setItem('aktier.plan',JSON.stringify(PS))}catch{}};
+const PD=(k,d)=>PS[k]!=null&&PS[k]!==''?+PS[k]:d;
+const N0=v=>Math.round(v);
+const taxPaid=(accId,yr)=>-txs.filter(t=>t.account_id===accId&&(t.booking_date||'').startsWith(String(yr))&&/^AFKASTSKAT/i.test(t.tx_type||'')).reduce((s,t)=>s+(+t.amount||0),0);
+function yearGain(ser,yr){const y=String(yr),inY=ser.filter(s=>s.m.startsWith(y));if(!inY.length)return 0;
+  const prev=ser[ser.indexOf(inY[0])-1]||null;let g=0,prevW=prev?prev.value+prev.cash:0,prevF=prev?prev.flow:0;
+  for(const s of inY){const W=s.value+s.cash,F=s.flow-prevF;g+=W-prevW-F;prevW=W;prevF=s.flow}return g}
+const planNote=t=>`<p class="muted">${t}</p>`;
+const TAXWARN='Estimat, ikke en skatteberegning. Det bygger på de importerede transaktioner, kurser og satser fra «Regler» på fanen Konti. Din rigtige skat afhænger af hele din indkomst, fradrag, fremførte tab og hvordan Nordnet indberetter. Tjek årsopgørelsen på skat.dk.';
+/* 1. Skatteestimat */
+function taxEstimate(yr){
+  const lav=RV('aktie_sats_lav')/100,hoj=RV('aktie_sats_hoj')/100,prog=RV('aktie_progression'),ask=RV('ask_sats')/100,pal=RV('pal_sats')/100,fr=RV('personfradrag'),kap=PD('kapRate',37)/100;
+  const owners={};const O=n=>owners[n]||(owners[n]={name:n,child:false,akt:0,kap:0,ask:0,pal:0,det:[],unk:0});
+  accounts.forEach(a=>{const o=O(a.owner||'Ukendt');if(a.child)o.child=true;const R=compute({acc:a.id});
+    if(a.account_type==='aktiesparekonto'){const g=yearGain(R.series,yr)+taxPaid(a.id,yr);o.ask+=g;o.det.push([a.name,'Afkast på aktiesparekonto (lager), før afregnet afkastskat',g])}
+    else if(a.account_type==='aldersopsparing'||a.account_type==='ratepension'){const g=yearGain(R.series,yr)+taxPaid(a.id,yr);o.pal+=g;o.det.push([a.name,'Afkast på pension (PAL), før afregnet afkastskat',g])}
+    else if(a.account_type==='frie_midler'){
+      Object.values(R.bySec).filter(b=>b.isin).forEach(b=>{const sec=secs[b.isin]||{},c=compute({acc:a.id,isin:b.isin});
+        if(sec.kind==='etf'||sec.kind==='fond'){const g=yearGain(c.series,yr);if(Math.abs(g)<1)return;
+          if(sec.skattekategori==='kapitalindkomst'){o.kap+=g;o.det.push([nm(b.isin,b.name),`${a.name}: ${KINDS[sec.kind]} uden for positivlisten, lagerbeskattet som kapitalindkomst`,g])}
+          else{o.akt+=g;if(!sec.skattekategori)o.unk++;o.det.push([nm(b.isin,b.name),`${a.name}: ${KINDS[sec.kind]} lagerbeskattet som aktieindkomst${sec.skattekategori?'':' (positivliste ikke registreret, antaget på listen)'}`,g])}}
+        else{const g=(c.realByYear[String(yr)]||0)+(c.divByYear[String(yr)]||0);if(Math.abs(g)<1)return;o.akt+=g;o.det.push([nm(b.isin,b.name),`${a.name}: realiseret gevinst/tab og udbytte (beskattes ved salg)`,g])}})}});
+  Object.values(owners).forEach(o=>{
+    const rem=o.child?fr:0;let kapBase=Math.max(0,o.kap),aktBase=Math.max(0,o.akt);
+    let fradragLeft=rem;const kapUsed=Math.min(kapBase,fradragLeft);kapBase-=kapUsed;fradragLeft-=kapUsed;
+    o.taxKap=kapBase*kap;
+    o.taxAkt=lav*Math.min(aktBase,prog)+hoj*Math.max(0,aktBase-prog-fradragLeft);
+    o.taxAsk=ask*Math.max(0,o.ask);o.taxPal=pal*Math.max(0,o.pal);o.total=o.taxKap+o.taxAkt+o.taxAsk+o.taxPal;o.fradragBrugt=kapUsed});
+  return Object.values(owners)}
+function renderTax(){
+  const yr=new Date().getFullYear(),L=taxEstimate(yr),tot=L.reduce((s,o)=>s+o.total,0);
+  const rows=L.map(o=>`<tr><td><b>${esc(o.name)}</b>${o.child?' <span class="chip mut">barn</span>':''}</td><td class="n">${kr(o.akt)}</td><td class="n">${kr(o.taxAkt)}</td><td class="n">${kr(o.kap)}</td><td class="n">${kr(o.taxKap)}</td><td class="n">${kr(o.ask)}</td><td class="n">${kr(o.taxAsk)}</td><td class="n">${kr(o.pal)}</td><td class="n">${kr(o.taxPal)}</td><td class="n"><b>${kr(o.total)}</b></td></tr>`).join('');
+  const det=L.map(o=>o.det.length?`<details><summary>${esc(o.name)}: hvad indgår</summary><div class="scroll"><table><tr><th>Post</th><th>Hvorfor</th><th class="n">Beløb</th></tr>${o.det.sort((a,b)=>Math.abs(b[2])-Math.abs(a[2])).map(d=>`<tr><td>${esc(d[0])}</td><td style="white-space:normal">${esc(d[1])}</td><td class="n ${cls(d[2])}">${kr(d[2])}</td></tr>`).join('')}</table></div></details>`:'').join('');
+  $('planTax').innerHTML=`<h2>Skatteestimat for ${yr} (pr. person)</h2><p class="sub">Samlet estimeret skat: <b>${kr(tot)}</b>. Lagerskat og skat ved realisation, ud fra årets afkast indtil nu.</p>
+  <div class="scroll"><table><tr><th>Person</th><th class="n">Aktieindkomst</th><th class="n">Skat</th><th class="n">Kapitalindkomst</th><th class="n">Skat</th><th class="n">ASK-afkast</th><th class="n">Skat</th><th class="n">Pensionsafkast</th><th class="n">PAL</th><th class="n">Skat i alt</th></tr>${rows}</table></div>
+  <div class="row"><label class="muted">Antaget sats på kapitalindkomst %</label><input type="number" step="1" style="width:5rem!important;min-width:0" data-ps="kapRate" value="${PD('kapRate',37)}"></div>
+  ${det}${planNote('Antagelser: aktieindkomst '+RV('aktie_sats_lav')+'/'+RV('aktie_sats_hoj')+' % med grænse '+fmt(RV('aktie_progression'))+' kr. pr. person (ægtefæller kan dele grænsen, det er ikke med); aktiesparekonto '+pc(RV('ask_sats'))+' %; pension '+pc(RV('pal_sats'))+' %. Aktier beskattes først ved salg og udbytte, ETF\'er løbende. Børns personfradrag ('+fmt(RV('personfradrag'))+' kr.) bruges først mod kapitalindkomst. Negativt resultat giver 0 i skat her, men kan i virkeligheden fremføres. Kapitalindkomstsatsen er en antagelse, fordi den afhænger af din samlede indkomst. Gaver fra forældre kan flytte beskatningen af udbytte og renter til forældrene. '+TAXWARN)}`}
+/* 2. Fremskrivning */
+function projAccounts(){return accounts.filter(a=>!a.name.startsWith('__')).map(a=>{const R=compute({acc:a.id}),x=R.acc[a.id]||{};
+  const defDep=a.child&&a.account_type==='frie_midler'?300:0;
+  const defTax=a.account_type==='aktiesparekonto'?RV('ask_sats'):(a.account_type==='aldersopsparing'||a.account_type==='ratepension')?RV('pal_sats'):a.child?0:RV('aktie_sats_lav');
+  const dep=PS.dep&&PS.dep[a.id]!=null&&PS.dep[a.id]!==''?+PS.dep[a.id]:defDep,tax=PS.tax&&PS.tax[a.id]!=null&&PS.tax[a.id]!==''?+PS.tax[a.id]:defTax;
+  return{a,v0:x.value||0,dep,tax}})}
+function simulate(list,rate,H){const rm=Math.pow(1+rate/100,1/12)-1;const yearsTot=[0],dep=[0];let vs=list.map(l=>l.v0),paid=0;const reached=[];
+  for(let m=1;m<=H*12;m++){vs=vs.map((v,i)=>v*(1+rm*(1-list[i].tax/100))+list[i].dep);paid+=list.reduce((s,l)=>s+l.dep,0);
+    if(m%12===0){yearsTot.push(vs.reduce((s,v)=>s+v,0));dep.push(paid)}}
+  return{tot:yearsTot,dep}}
+function renderProj(){
+  const H=Math.max(1,Math.min(40,PD('hor',10))),inf=PD('inf',2),rates=[PD('rLow',2),PD('rBase',5),PD('rHigh',8)],goal=PD('goal',1000000);
+  const list=projAccounts(),sims=rates.map(r=>simulate(list,r,H));
+  const start=list.reduce((s,l)=>s+l.v0,0),year0=new Date().getFullYear();
+  const reach=sims.map(s=>{const i=s.tot.findIndex(v=>v>=goal);return i<0?'ikke nået inden for '+H+' år':(i===0?'allerede nået':'efter '+i+' år ('+(year0+i)+')')});
+  const mDep=list.reduce((s,l)=>s+l.dep,0);
+  const warn=list.filter(l=>l.a.account_type==='aktiesparekonto'&&l.dep>0).map(l=>{const li=loftInfo(l.a);return li&&l.dep*12*H>li.rem?`<div class="tip warn"><div><b>${esc(l.a.name)}: indbetalingerne når loftet</b>${kr(l.dep)} om måneden i ${H} år er ${kr(l.dep*12*H)}, men der er kun ca. ${kr(Math.max(0,li.rem))} plads tilbage under loftet (${esc(String(li.year))}-regler). Resten skal placeres et andet sted.</div></div>`:''}).join('');
+  $('planProj').innerHTML=`<h2>Mål og plan: fremskrivning</h2><p class="sub">Startværdi ${kr(start)} · faste indbetalinger ${kr(mDep)} om måneden i alt.</p>
+  <div class="row"><label class="muted">År frem</label><input type="number" min="1" max="40" style="width:5rem!important;min-width:0" data-ps="hor" value="${H}"><label class="muted">Mål (kr.)</label><input type="number" step="10000" style="width:8rem!important;min-width:0" data-ps="goal" value="${goal}"><label class="muted">Inflation %</label><input type="number" step="0.5" style="width:5rem!important;min-width:0" data-ps="inf" value="${inf}"></div>
+  <div class="row"><label class="muted">Afkast pr. år efter omkostninger, før skat: Forsigtigt</label><input type="number" step="0.5" style="width:5rem!important;min-width:0" data-ps="rLow" value="${rates[0]}"><label class="muted">Forventet</label><input type="number" step="0.5" style="width:5rem!important;min-width:0" data-ps="rBase" value="${rates[1]}"><label class="muted">Optimistisk</label><input type="number" step="0.5" style="width:5rem!important;min-width:0" data-ps="rHigh" value="${rates[2]}"></div>
+  <div class="scroll"><table><tr><th>Konto</th><th class="n">Nu</th><th class="n">Indbetaling pr. md. (kr.)</th><th class="n">Skat af afkast %</th></tr>${list.map(l=>`<tr><td>${esc(l.a.name)}</td><td class="n">${kr(l.v0)}</td><td class="n"><input type="number" step="100" style="width:7rem!important;min-width:0" data-psa="dep" data-id="${l.a.id}" value="${l.dep}"></td><td class="n"><input type="number" step="0.5" style="width:5rem!important;min-width:0" data-psa="tax" data-id="${l.a.id}" value="${l.tax}"></td></tr>`).join('')}</table></div>
+  ${warn}
+  <div class="cards" style="margin-top:1rem">${['Forsigtigt','Forventet','Optimistisk'].map((n,i)=>kpi(n+' ('+pc(rates[i])+' %)',kr(sims[i].tot[H]),'',`<div class="muted" style="font-size:.8rem;margin-top:.3rem">I dagens kroner: ${kr(sims[i].tot[H]/Math.pow(1+inf/100,H))}<br>Mål: ${reach[i]}</div>`)).join('')}</div>
+  <div class="box" style="margin-top:1rem"><div class="chartbox" style="height:300px"><canvas id="chProj"></canvas></div></div>
+  <div class="scroll"><table><tr><th>År</th><th class="n">Indbetalt i alt</th><th class="n">Forsigtigt</th><th class="n">Forventet</th><th class="n">Optimistisk</th><th class="n">Forventet, dagens kroner</th></tr>${sims[1].tot.map((_,i)=>i===0?'':`<tr><td>${year0+i}</td><td class="n">${kr(start+sims[1].dep[i])}</td><td class="n">${kr(sims[0].tot[i])}</td><td class="n">${kr(sims[1].tot[i])}</td><td class="n">${kr(sims[2].tot[i])}</td><td class="n">${kr(sims[1].tot[i]/Math.pow(1+inf/100,i))}</td></tr>`).join('')}</table></div>
+  ${planNote('Det er en illustration og ikke en forudsigelse. Aktier svinger, og afkastet kan være negativt i længere perioder. Afkastet er et fast gennemsnit uden udsving, og skatten er forenklet som en fast procent af hvert års afkast (børns frie midler er sat til 0 % ud fra, at personfradraget dækker afkastet, og kan ændres). Indbetalinger er fordelt som angivet; børnene har som udgangspunkt 300 kr. om måneden på deres frie midler (kan ændres). Fremskrivningen viser ikke indskudsloftet på aktiesparekonto, medmindre der vises en advarsel.')}`;
+  const lab=sims[1].tot.map((_,i)=>String(year0+i));
+  cx('chProj','line',lab,[{label:'Forsigtigt',data:sims[0].tot.map(N0)},{label:'Forventet',data:sims[1].tot.map(N0)},{label:'Optimistisk',data:sims[2].tot.map(N0)},{label:'Indbetalt (uden afkast)',data:sims[1].dep.map(v=>N0(start+v)),borderDash:[6,4]},{label:'Mål',data:lab.map(()=>goal),borderDash:[2,4]}])}
+/* 3. Rebalancering */
+function renderReb(){
+  const dim=PS.dim||'region',hs=compute().holdings,T=hs.reduce((s,h)=>s+h.value,0)||1;
+  const cat=h=>dim==='region'?(h.sec.region||'Ukendt'):(KINDS[h.sec.kind]||'Ukendt');
+  const cur={};hs.forEach(h=>{const c=cat(h);cur[c]=(cur[c]||0)+h.value});
+  PS.tg=PS.tg||{};const tg=PS.tg[dim]=PS.tg[dim]||{};
+  const cats=[...new Set([...Object.keys(cur),...Object.keys(tg)])].sort((a,b)=>(cur[b]||0)-(cur[a]||0));
+  const tgt=c=>tg[c]!=null&&tg[c]!==''?+tg[c]:null,sumT=cats.reduce((s,c)=>s+(tgt(c)||0),0),hasT=cats.some(c=>tgt(c)!=null);
+  const X=PD('newAmt',0);
+  const short={},sh=cats.reduce((s,c)=>{const t=tgt(c);const need=t==null?0:Math.max(0,(t/100)*(T+X)-(cur[c]||0));short[c]=need;return s+need},0);
+  const rows=cats.map(c=>{const t=tgt(c),v=cur[c]||0,diff=t==null?null:(t/100)*T-v,alloc=sh>0?X*short[c]/sh:0;
+    return`<tr><td>${esc(c)}</td><td class="n">${kr(v)}</td><td class="n">${pct(v/T)}</td><td class="n"><input type="number" step="1" style="width:5rem!important;min-width:0" data-psg="${esc(c)}" value="${t==null?'':t}"> %</td><td class="n ${diff==null?'':cls(diff)}">${diff==null?'–':(diff>=0?'Køb ':'Sælg ')+kr(Math.abs(diff))}</td><td class="n">${X>0&&sh>0?kr(alloc):'–'}</td></tr>`}).join('');
+  $('planReb').innerHTML=`<h2>Rebalancering mod målfordeling</h2>
+  <div class="row"><label class="muted">Fordel efter</label><select data-psd="dim"><option value="region"${dim==='region'?' selected':''}>Region</option><option value="type"${dim==='type'?' selected':''}>Aktie / ETF / fond</option></select><label class="muted">Nyt beløb at investere (kr.)</label><input type="number" step="1000" style="width:8rem!important;min-width:0" data-ps="newAmt" value="${X}"><button class="secondary" id="rebReset">Sæt mål = nuværende</button></div>
+  <div class="scroll"><table><tr><th>${dim==='region'?'Region':'Type'}</th><th class="n">Nu</th><th class="n">Nu %</th><th class="n">Mål %</th><th class="n">Hvad skal til for at ramme målet</th><th class="n">Fordeling af nyt beløb (kun køb)</th></tr>${rows}</table></div>
+  ${hasT&&Math.abs(sumT-100)>0.5?`<div class="tip warn"><div><b>Målene giver ${fmt(sumT,1)} %</b>De bør give 100 %, ellers er forslagene ikke retvisende.</div></div>`:''}
+  ${(cur['Ukendt']||0)/T>.05?`<div class="tip"><div><b>${pct((cur['Ukendt']||0)/T)} har ukendt ${dim==='region'?'region':'type'}</b>Udfyld det under «Konti &amp; værdipapirer», så fordelingen bliver rigtig.</div></div>`:''}
+  ${planNote('Beløbene gælder hele porteføljen på tværs af konti. Sælger du på frie midler, kan det udløse skat på gevinsten; i en aktiesparekonto eller pension er omlægning typisk skattefri, fordi der beskattes af afkastet løbende. Det er ofte billigere at ramme målet med nye penge (sidste kolonne) end ved at sælge. Mål er dine egne valg og ikke et råd om, hvad fordelingen bør være. Tjek handelsomkostninger og kurtage før handel.')}`;
+  $('rebReset').onclick=()=>{PS.tg[dim]=Object.fromEntries(cats.filter(c=>cur[c]).map(c=>[c,Math.round(cur[c]/T*1000)/10]));savePS();renderReb()}}
+/* 5. Sammenligning med indeks */
+function renderIdx(){
+  const bh=(hist[BENCH]||[]).slice().sort((a,b)=>a.d.localeCompare(b.d));
+  const bp=m=>{let r=null;for(const x of bh){if(x.d<=m+'-31')r=x.p;else break}return r};
+  const ser=compute().series,inP=ser.filter(s=>inMonth(s.m));
+  if(!inP.length||bh.length<2){$('planIdx').innerHTML=`<h2>Sammenligning med indeks (MSCI World)</h2><p class="muted">${bh.length<2?'Indeksets kurser er ikke hentet endnu. Tryk «Opdatér kurser» på Overblik (det henter også indekset).':'Ingen data i den valgte periode.'}</p>`;return}
+  const prev=ser[ser.indexOf(inP[0])-1]||null;let prevW=prev?prev.value+prev.cash:0,prevF=prev?prev.flow:0,idx=100;
+  const ms=[],ownAll=[];if(prev){ms.push(prev.m);ownAll.push(100)}
+  for(const s of inP){const W=s.value+s.cash,F=s.flow-prevF,g=W-prevW-F,den=prevW+F/2;if(den>1)idx*=1+g/den;prevW=W;prevF=s.flow;ms.push(s.m);ownAll.push(idx)}
+  const k=ms.findIndex(m=>bp(m)!=null);
+  if(k<0||k>=ms.length-1){$('planIdx').innerHTML=`<h2>Sammenligning med indeks (MSCI World)</h2><p class="muted">Indekset har ingen kurser i den valgte periode. Vælg en senere periode.</p>`;return}
+  const labs=ms.slice(k),b0=bp(ms[k]),o0=ownAll[k];
+  const own=ownAll.slice(k).map(v=>+(100*v/o0).toFixed(2)),ref=labs.map(m=>+(100*(bp(m)||b0)/b0).toFixed(2));
+  const o=own[own.length-1]/100-1,r=ref[ref.length-1]/100-1;
+  $('planIdx').innerHTML=`<h2>Sammenligning med indeks (MSCI World)</h2><p class="sub">${esc(period.label||'Hele perioden')} (fra ${labs[0]}${k>0?', hvor indeksets kurser starter':''}): dit afkast mod verdensindekset, tidsvægtet så indbetalinger ikke påvirker tallet.</p>
+  <div class="cards">${kpi('Dit afkast',pct(o),cls(o))}${kpi('MSCI World',pct(r),cls(r))}${kpi('Forskel',(o-r>=0?'+':'')+fmt((o-r)*100,1)+' procentpoint',cls(o-r))}</div>
+  <div class="box" style="margin-top:1rem"><div class="chartbox" style="height:280px"><canvas id="chIdx"></canvas></div></div>
+  ${planNote('Indekset er tilnærmet med iShares Core MSCI World (IWDA, akkumulerende), omregnet til kroner, så valutaudsving er med. Dit afkast er målt på hele porteføljen på tværs af konti, før eventuel skat, og er mere koncentreret end verdensindekset (fx tech og enkeltaktier), så en forskel afspejler både dine valg og risiko. Historisk afkast siger intet sikkert om fremtiden. Periodens start styres af periodevælgeren øverst.')}`;
+  cx('chIdx','line',labs,[{label:'Din portefølje',data:own},{label:'MSCI World (IWDA)',data:ref,borderDash:[6,4]}])}
+function renderPlan(){if(!$('p-plan')||!$('p-plan').classList.contains('active'))return;
+  const safe=(f,id)=>{try{f()}catch(e){console.error(e);$(id).innerHTML='<p class="muted">Kunne ikke beregne: '+esc(e.message||e)+'</p>'}};
+  safe(renderTax,'planTax');safe(renderProj,'planProj');safe(renderReb,'planReb');safe(renderIdx,'planIdx');applyRuleText($('p-plan'))}
+document.addEventListener('change',e=>{const t=e.target;let hit=false;
+  if(t.dataset.ps){PS[t.dataset.ps]=t.value;hit=true}
+  else if(t.dataset.psa){PS[t.dataset.psa]=PS[t.dataset.psa]||{};PS[t.dataset.psa][t.dataset.id]=t.value;hit=true}
+  else if(t.dataset.psg!=null){const dim=PS.dim||'region';PS.tg=PS.tg||{};PS.tg[dim]=PS.tg[dim]||{};PS.tg[dim][t.dataset.psg]=t.value;hit=true}
+  else if(t.dataset.psd){PS[t.dataset.psd]=t.value;hit=true}
+  if(hit){savePS();renderPlan()}});
+
 /* ---------- Setup ---------- */
 function renderSetup(holdings){
   $('accSetup').innerHTML=accounts.length?`<table><tr><th>Navn</th><th>Type</th><th>Ejer</th><th>Barn</th><th title="Kun aldersopsparing: højst 7 år til folkepensionsalderen giver højere årligt loft">≤ 7 år til pension</th><th>Nordnet-konto/depot (match)</th><th></th></tr>`+accounts.map(a=>`<tr><td><input value="${esc(a.name)}" data-a="${a.id}" data-f="name"></td><td><select data-a="${a.id}" data-f="account_type">${Object.entries(ACC_TYPES).map(([k,v])=>`<option value="${k}"${k===a.account_type?' selected':''}>${v}</option>`).join('')}</select></td><td><input value="${esc(a.owner)}" data-a="${a.id}" data-f="owner"></td><td><input type="checkbox" ${a.child?'checked':''} data-a="${a.id}" data-f="child" style="width:auto!important;min-width:0"></td><td>${a.account_type==='aldersopsparing'?`<input type="checkbox" ${a.near_pension?'checked':''} data-a="${a.id}" data-f="near_pension" style="width:auto!important;min-width:0">`:''}</td><td><input value="${esc(a.nordnet_match)}" data-a="${a.id}" data-f="nordnet_match"></td><td><button class="secondary" data-del="${a.id}">Slet</button></td></tr>`).join('')+'</table>':'<p class="muted">Ingen konti endnu.</p>';
-  const isins=[...new Set([...holdings.map(h=>h.isin),...Object.keys(secs)])];
+  const isins=[...new Set([...holdings.map(h=>h.isin),...Object.keys(secs)])].filter(i=>i!==BENCH);
   $('secSetup').innerHTML=isins.length?`<table><tr><th>Navn</th><th>Type</th><th>Region</th><th>Udbytte</th><th>Positivliste</th><th>ÅOP %</th><th>Yahoo-symbol</th><th>Kurs (DKK)</th></tr>`+isins.map(i=>{const s=secs[i]||{isin:i};const nm=s.name||(holdings.find(h=>h.isin===i)||{}).name||i;
     const f=(k,t='text',w='')=>`<input type="${t}" ${t==='number'?'step="any"':''} style="width:${w||'9rem'}" value="${esc(s[k])}" data-s="${esc(i)}" data-f="${k}">`;
     return`<tr><td>${f('display_name','text','15rem')}<div class="muted">${esc(i)} · ${esc(s.name||nm)}</div></td><td><select data-s="${esc(i)}" data-f="kind"><option value="">–</option>${Object.entries(KINDS).map(([k,v])=>`<option value="${k}"${s.kind===k?' selected':''}>${v}</option>`).join('')}</select></td><td>${f('region','text','8rem')}</td><td><select data-s="${esc(i)}" data-f="distribution"><option value="">–</option><option value="akkumulerende"${s.distribution==='akkumulerende'?' selected':''}>Akkumulerende</option><option value="udbyttebetalende"${s.distribution==='udbyttebetalende'?' selected':''}>Udbyttebetalende</option></select></td><td><select data-s="${esc(i)}" data-f="skattekategori"><option value="">Ukendt</option><option value="aktiebaseret"${s.skattekategori==='aktiebaseret'?' selected':''}>På listen</option><option value="kapitalindkomst"${s.skattekategori==='kapitalindkomst'?' selected':''}>Ikke på listen</option></select></td><td>${f('ter','number','5rem')}</td><td>${f('symbol','text','7rem')}</td><td>${f('price','number','6rem')}</td></tr>`}).join('')+'</table>':'<p class="muted">Ingen værdipapirer endnu.</p>'}
@@ -688,7 +812,7 @@ $('aiBtn').onclick=async()=>{
   b.disabled=false};
 
 $('refreshPrices').onclick=async()=>{
-  const isins=[...new Set(compute().holdings.map(h=>h.isin))];if(!isins.length)return;
+  const isins=[...new Set([...compute().holdings.map(h=>h.isin),BENCH])];if(isins.length<2)return;
   const b=$('refreshPrices');b.disabled=true;$('priceMsg').textContent='Henter kurser…';
   try{
     const{data,error}=await sb.functions.invoke('aktie-prices',{body:{isins}});
