@@ -102,6 +102,8 @@ a{color:var(--accent)}
 <div id="tabs">
 <button data-t="overblik" class="active"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>Overblik</button>
 <button data-t="beholdning"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4"/><path d="M3 17l9 4 9-4"/></svg>Beholdning</button>
+<button data-t="konti"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><path d="M16 14.5h2"/></svg>Konti</button>
+<button data-t="vp"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 6-8"/><path d="M3 21h18"/></svg>Værdipapirer</button>
 <button data-t="fordeling"><svg viewBox="0 0 24 24"><path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg>Fordeling</button>
 <div class="sec">Analyse</div>
 <button data-t="skat"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>Skat &amp; konti</button>
@@ -120,6 +122,13 @@ a{color:var(--accent)}
     <div class="box"><h2>Markedsværdi pr. konto</h2><div class="chartbox"><canvas id="chAcc"></canvas></div></div>
     <div class="box"><h2>Udbytter pr. år</h2><div class="chartbox"><canvas id="chDiv"></canvas></div></div>
   </div>
+  <div class="box"><h2>Værdi, anskaffelse og indskud over tid</h2><div class="chartbox" style="height:320px"><canvas id="chVal"></canvas></div><p class="muted">Værdi bruger historiske månedskurser (hentes med «Opdater kurser»). Mangler en kurs, bruges seneste handelskurs.</p></div>
+  <div class="grid2">
+    <div class="box"><h2>Realiseret gevinst pr. år</h2><div class="chartbox"><canvas id="chReal"></canvas></div></div>
+    <div class="box"><h2>Gebyrer og skat pr. år</h2><div class="chartbox"><canvas id="chFees"></canvas></div></div>
+    <div class="box"><h2>Værdi mod anskaffelse pr. konto</h2><div class="chartbox"><canvas id="chAccVC"></canvas></div></div>
+    <div class="box"><h2>Gevinst/tab pr. værdipapir</h2><div class="chartbox" style="height:360px"><canvas id="chPos"></canvas></div></div>
+  </div>
   <div class="box"><h2>Afkast pr. konto</h2><div class="scroll" id="accTable"></div></div>
 </div>
 
@@ -134,10 +143,25 @@ a{color:var(--accent)}
     <div class="box"><h2>ETF vs. enkeltaktier</h2><div class="chartbox"><canvas id="chKind"></canvas></div></div>
     <div class="box"><h2>Region</h2><div class="chartbox"><canvas id="chReg"></canvas></div></div>
   </div>
+  <div class="grid2">
+    <div class="box"><h2>Fordeling pr. ejer</h2><div class="chartbox"><canvas id="chOwner"></canvas></div></div>
+    <div class="box"><h2>Fordeling pr. kontotype</h2><div class="chartbox"><canvas id="chType"></canvas></div></div>
+    <div class="box"><h2>Største positioner</h2><div class="chartbox" style="height:360px"><canvas id="chTop"></canvas></div><p class="muted" id="conc"></p></div>
+    <div class="box"><h2>Fordeling pr. værdipapir</h2><div class="chartbox" style="height:360px"><canvas id="chSecPie"></canvas></div></div>
+  </div>
   <div class="box"><h2>Porteføljetips</h2><div id="tips"></div>
     <p class="muted">Generelle tommelfingerregler, ikke personlig rådgivning.</p></div>
 </div>
 
+<div class="panel" id="p-konti">
+  <div class="cards" id="kontiCards"></div>
+  <div class="grid2"><div class="box"><h2>Pr. ejer</h2><div id="ownerTable"></div></div>
+  <div class="box"><h2>Værdi pr. ejer</h2><div class="chartbox"><canvas id="chOwner2"></canvas></div></div></div>
+</div>
+<div class="panel" id="p-vp">
+  <div class="box"><div class="row" style="justify-content:space-between;margin-top:0"><h2 style="margin:0">Værdipapirer</h2><label class="muted"><input type="checkbox" id="vpHeld" checked> Kun nuværende beholdning</label></div><div id="vpTable"></div></div>
+</div>
+<div class="panel" id="p-detail"><div id="detail"></div></div>
 <div class="panel" id="p-skat">
   <div class="box"><h2>Ligger dine værdipapirer på de rigtige konti?</h2><div id="placement"></div></div>
   <div class="box"><h2>Skatteregler pr. kontotype (2026)</h2><table class="wraptbl">
@@ -182,7 +206,9 @@ const pct=n=>n==null||!isFinite(n)?'–':fmt(n*100,1)+' %';
 const cls=n=>n>0?'pos':n<0?'neg':'';
 const ACC_TYPES={aktiesparekonto:'Aktiesparekonto',frie_midler:'Frie midler',ratepension:'Ratepension',aldersopsparing:'Aldersopsparing',selskab:'Selskabsdepot',boerneopsparing:'Børneopsparing',andet:'Andet'};
 const KINDS={aktie:'Aktie',etf:'ETF',fond:'Fond',obligation:'Obligation',andet:'Andet'};
-let accounts=[],secs={},txs=[],charts={};
+let accounts=[],secs={},txs=[],charts={},hist={},detail=null;
+const nm=(isin,fb)=>((secs[isin]||{}).display_name)||fb;
+function priceAt(isin,dEnd,fb){const h=hist[isin];if(h){let r=null;for(const x of h){if(x.d<=dEnd)r=x.p;else break}if(r!=null)return r}return fb||0}
 
 /* ---------- Login ---------- */
 $('authLoginBtn').onclick=async()=>{
@@ -208,12 +234,12 @@ sb.auth.onAuthStateChange((ev,session)=>{
 });
 $('tabs').onclick=e=>{const t=e.target.dataset.t;if(!t)return;
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('active',b===e.target));
-  document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='p-'+t));$('crumb').textContent=e.target.textContent.trim();renderAll()};
+  detail=null;document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='p-'+t));$('crumb').textContent=e.target.textContent.trim();renderAll()};
 
 /* ---------- Data ---------- */
 async function fetchAll(table,order){
   let out=[],from=0;
-  for(;;){const{data,error}=await sb.from(table).select('*').order(order).range(from,from+999);
+  for(;;){let q=sb.from(table).select('*');order.split(',').forEach(o=>q=q.order(o));const{data,error}=await q.range(from,from+999);
     if(error)throw error;out=out.concat(data);if(data.length<1000)break;from+=1000}
   return out}
 async function boot(){
@@ -225,7 +251,8 @@ async function reload(){
     $('status').textContent='Henter data…';
     accounts=await fetchAll('aktie_accounts','created_at');
     secs=Object.fromEntries((await fetchAll('aktie_securities','isin')).map(s=>[s.isin,s]));
-    txs=await fetchAll('aktie_transactions','booking_date');
+    txs=await fetchAll('aktie_transactions','booking_date,nordnet_id');
+    hist={};(await fetchAll('aktie_price_history','isin,price_date')).forEach(r=>(hist[r.isin]=hist[r.isin]||[]).push({d:r.price_date,p:+r.price}));
     $('status').textContent=`${txs.length} transaktioner · ${accounts.length} konti`;buildPeriod();
   }catch(e){console.error(e);$('status').textContent='Kunne ikke hente data: '+e.message}
   renderAll();
@@ -260,37 +287,51 @@ const typ=(t,note)=>{const u=(t||'').toUpperCase();
   if(u.includes('AFGIFT')||u.includes('GEBYR')||u.includes('KURTAGE')||u.includes('RENTE')||u.includes('SKAT'))return'fee';return'other'};
 let period={from:null,to:null,label:'Hele perioden'};
 const inPeriod=d=>!d||((!period.from||d>=period.from)&&(!period.to||d<=period.to));
-function compute(){
-  const pos={};const acc={};const divByYear={};
+function compute(opts={}){
+  const pos={},acc={},divByYear={},realByYear={},feeByYear={},bySec={},run={nd:0,div:0,real:0},S={};
   const A=id=>acc[id]||(acc[id]={deposits:0,withdrawals:0,transfers:0,realized:0,div:0,fees:0});
   const P=(t)=>{const key=t.account_id+'|'+(t.isin||t.security);return pos[key]||(pos[key]={account_id:t.account_id,isin:t.isin,name:t.security,qty:0,cost:0,lastPrice:null,lastDate:null})};
+  const SC=t=>{const k=t.isin||t.security;return bySec[k]||(bySec[k]={isin:t.isin,name:t.security,div:0,real:0,bought:0,sold:0,trades:0,first:t.booking_date,last:t.booking_date})};
   const ord={out:0,sell:1,buy:2,in:3};
-  const list=[...txs].sort((a,b)=>(a.booking_date||'').localeCompare(b.booking_date||'')||((ord[typ(a.tx_type)]??4)-(ord[typ(b.tx_type)]??4)));
-  // værdipapirbytter/splits: anskaffelsessum fra «overf.»-poster flyttes til «indlæg»-poster samme dag på samme konto
+  const src=txs.filter(t=>(!opts.acc||t.account_id===opts.acc)&&(!opts.isin||t.isin===opts.isin));
+  const list=[...src].sort((a,b)=>(a.booking_date||'').localeCompare(b.booking_date||'')||((ord[typ(a.tx_type)]??4)-(ord[typ(b.tx_type)]??4)));
   const inQty={};list.forEach(t=>{if(typ(t.tx_type)==='in'){const k=t.account_id+'|'+t.booking_date;inQty[k]=(inQty[k]||0)+Math.abs(+t.quantity||0)}});
   const pool={},late={};
   const doOut=(t,p,q,day)=>{const avg=p.qty>0?p.cost/p.qty:0;const m=Math.min(q,p.qty);pool[day]=(pool[day]||0)+avg*m;p.qty-=m;p.cost-=avg*m;if(p.qty<1e-9){p.qty=0;p.cost=0}};
-  list.forEach(t=>{
-    const ty=typ(t.tx_type,t.note),a=A(t.account_id),inR=inPeriod(t.booking_date),f=inR?a:{},amt=+t.amount||0,q=Math.abs(+t.quantity||0),day=t.account_id+'|'+t.booking_date;
-    if(ty==='dep'){if(inR)f.deposits+=amt}else if(ty==='wd'){if(inR)f.withdrawals+=-amt}else if(ty==='xfer'){if(inR)f.transfers+=amt}
-    else if(ty==='fee'){if(inR)f.fees+=amt}
-    else if(ty==='div'){if(inR){f.div+=amt;const y=(t.booking_date||'').slice(0,4);divByYear[y]=(divByYear[y]||0)+amt}}
+  const step=t=>{
+    const ty=typ(t.tx_type,t.note),a=A(t.account_id),inR=inPeriod(t.booking_date),f=inR?a:{},amt=+t.amount||0,q=Math.abs(+t.quantity||0),day=t.account_id+'|'+t.booking_date,y=(t.booking_date||'').slice(0,4);
+    if(ty==='dep'){run.nd+=amt;if(inR)f.deposits+=amt}else if(ty==='wd'){run.nd+=amt;if(inR)f.withdrawals+=-amt}else if(ty==='xfer'){if(inR)f.transfers+=amt}
+    else if(ty==='fee'){if(inR){f.fees+=amt;feeByYear[y]=(feeByYear[y]||0)+amt}}
+    else if(ty==='div'){run.div+=amt;if(t.isin||t.security){const sc=SC(t);sc.div+=amt;sc.last=t.booking_date}if(inR){f.div+=amt;divByYear[y]=(divByYear[y]||0)+amt}}
     else if(ty==='out'&&q){const p=P(t);if(q>p.qty+1e-9&&!t._late){(late[t.booking_date]=late[t.booking_date]||[]).push(t);return}doOut(t,p,q,day)}
     else if(ty==='in'&&q){const p=P(t);const share=inQty[day]?q/inQty[day]:0;p.qty+=q;p.cost+=(pool[day]||0)*share}
     else if((ty==='buy'||ty==='sell')&&(t.isin||t.security)){
-      const p=P(t);
+      const p=P(t),sc=SC(t);sc.trades++;sc.last=t.booking_date;
       if(q){p.lastPrice=Math.abs(amt)/q;p.lastDate=t.booking_date}
-      if(ty==='buy'){p.qty+=q;p.cost+=Math.abs(amt)}
-      else{const avg=p.qty>0?p.cost/p.qty:0;const sold=Math.min(q,p.qty);
-        if(inR)f.realized+=(t.result!=null?+t.result:Math.abs(amt)-avg*sold);p.qty-=sold;p.cost-=avg*sold;if(p.qty<1e-9){p.qty=0;p.cost=0}}
+      if(ty==='buy'){p.qty+=q;p.cost+=Math.abs(amt);sc.bought+=Math.abs(amt)}
+      else{const avg=p.qty>0?p.cost/p.qty:0;const sold=Math.min(q,p.qty);const r=(t.result!=null?+t.result:Math.abs(amt)-avg*sold);
+        sc.real+=r;sc.sold+=Math.abs(amt);run.real+=r;if(inR){f.realized+=r;realByYear[y]=(realByYear[y]||0)+r}
+        p.qty-=sold;p.cost-=avg*sold;if(p.qty<1e-9){p.qty=0;p.cost=0}}
     }
-  });
+  };
+  const lastT={};
+  const snap=t=>{const m=(t.booking_date||'').slice(0,7);if(!m)return;let cost=0;const qty={};
+    Object.values(pos).forEach(p=>{cost+=p.cost;if(p.isin&&p.qty>1e-9){qty[p.isin]=(qty[p.isin]||0)+p.qty;if(p.lastPrice!=null)lastT[p.isin]=p.lastPrice}});
+    S[m]={cost,nd:run.nd,div:run.div,real:run.real,qty,last:{...lastT}}};
+  list.forEach(t=>{step(t);snap(t)});
   Object.values(late).flat().forEach(t=>{const p=P(t);doOut(t,p,Math.abs(+t.quantity||0),t.account_id+'|'+t.booking_date)});
   const holdings=Object.values(pos).filter(p=>p.qty>1e-9&&p.isin&&(p.cost>0.5||(secs[p.isin]||{}).price!=null)).map(p=>{
     const s=(p.isin&&secs[p.isin])||{};const price=(s.price!=null&&s.price!==''?+s.price:p.lastPrice);
-    const noPrice=price==null;const value=noPrice?p.cost:p.qty*price;return{...p,price,noPrice,priceManual:s.price!=null,value,gain:value-p.cost,sec:s}});
+    const noPrice=price==null;const value=noPrice?p.cost:p.qty*price;return{...p,ticker:p.name,name:nm(p.isin,p.name),price,noPrice,priceManual:s.price!=null,value,gain:value-p.cost,sec:s}});
   holdings.forEach(h=>{const a=A(h.account_id);a.value=(a.value||0)+h.value;a.cost=(a.cost||0)+h.cost});
-  return{holdings,acc,divByYear}}
+  // månedsserie: værdi/anskaffelse/indskud over tid
+  const series=[];const months=Object.keys(S).sort();
+  if(months.length){let[y,m]=months[0].split('-').map(Number);const now=new Date(),ey=now.getFullYear(),em=now.getMonth()+1;let cur=S[months[0]];
+    while(y<ey||(y===ey&&m<=em)){const key=y+'-'+String(m).padStart(2,'0');if(S[key])cur=S[key];let value=0,qsum=0;
+      for(const[isin,q]of Object.entries(cur.qty)){value+=q*priceAt(isin,key+'-31',cur.last[isin]);qsum+=q}
+      series.push({m:key,cost:cur.cost,netDep:cur.nd,div:cur.div,real:cur.real,value,qty:qsum});m++;if(m>12){m=1;y++}}
+    if(series.length)series[series.length-1].value=holdings.reduce((x,h)=>x+h.value,0)}
+  return{holdings,acc,divByYear,realByYear,feeByYear,bySec,series}}
 
 /* ---------- Visning ---------- */
 const accName=id=>(accounts.find(a=>a.id===id)||{name:'(ukendt konto)'}).name;
@@ -309,7 +350,7 @@ function chart(id,type,labels,data,opts={}){
       scales:type==='bar'?{y:{border:{display:false},ticks:{callback:v=>fmt(v)}},x:{grid:{display:false}}}:{},...opts}})}
 function renderAll(){
   if(!$('app')||$('app').style.display==='none')return;
-  const{holdings,acc,divByYear}=compute();
+  const R=compute();const{holdings,acc,divByYear}=R;
   const sum=k=>Object.values(acc).reduce((s,a)=>s+(a[k]||0),0);
   const value=sum('value'),cost=sum('cost'),realized=sum('realized'),div=sum('div'),fees=sum('fees');
   const periodOn=!!(period.from||period.to);
@@ -334,17 +375,18 @@ function renderAll(){
     return`<tr><td>${esc(a.name)}</td><td>${ACC_TYPES[a.account_type]}</td><td class="n">${kr(x.value||0)}</td><td class="n">${kr(x.cost||0)}</td><td class="n ${cls(g)}">${kr(g)}</td><td class="n ${cls(g)}">${x.cost&&!periodOn?pct(g/x.cost):'–'}</td></tr>`}).join('');
   $('accTable').innerHTML=accounts.length?`<table><tr><th>Konto</th><th>Type</th><th class="n">Værdi</th><th class="n">Anskaffelse</th><th class="n">Afkast</th><th class="n">%</th></tr>${rows}</table>`:'<p class="muted">Ingen konti endnu – tilføj dem under «Konti &amp; værdipapirer» og importér transaktioner.</p>';
   chart('chAcc','doughnut',accounts.map(a=>a.name),accounts.map(a=>(acc[a.id]||{}).value||0));
-  const ys=Object.keys(divByYear).sort();chart('chDiv','bar',ys,ys.map(y=>Math.round(divByYear[y])));
+  const ys=Object.keys(divByYear).sort();chart('chDiv','bar',ys,ys.map(y=>Math.round(divByYear[y])));renderExtras(R,holdings);
   // beholdning
   const tv=value||1;
   $('holdTable').innerHTML=holdings.length?`<table><tr><th>Værdipapir</th><th>Konto</th><th class="n">Antal</th><th class="n">Kurs</th><th class="n">Værdi</th><th class="n">Anskaffelse</th><th class="n">Gevinst</th><th class="n">%</th><th class="n">Andel</th></tr>`+
-    holdings.sort((a,b)=>b.value-a.value).map(h=>`<tr><td>${esc(h.name)}<div class="muted">${esc(h.isin)}${h.priceManual?'':h.noPrice?' · ingen kurs – vist til anskaffelsessum':' · kurs fra sidste handel'}</div></td><td>${esc(accName(h.account_id))}</td><td class="n">${fmt(h.qty,2)}</td><td class="n">${fmt(h.price,2)}</td><td class="n">${kr(h.value)}</td><td class="n">${kr(h.cost)}</td><td class="n ${cls(h.gain)}">${kr(h.gain)}</td><td class="n ${cls(h.gain)}">${h.cost?pct(h.gain/h.cost):'–'}</td><td class="n">${pct(h.value/tv)}</td></tr>`).join('')+'</table>':'<p class="muted">Ingen beholdning endnu – importér transaktioner.</p>';
+    holdings.sort((a,b)=>b.value-a.value).map(h=>`<tr data-open="sec:${esc(h.isin)}" style="cursor:pointer"><td>${esc(h.name)}<div class="muted">${esc(h.ticker)} · ${esc(h.isin)}${h.priceManual?'':h.noPrice?' · ingen kurs – vist til anskaffelsessum':' · kurs fra sidste handel'}</div></td><td>${esc(accName(h.account_id))}</td><td class="n">${fmt(h.qty,2)}</td><td class="n">${fmt(h.price,2)}</td><td class="n">${kr(h.value)}</td><td class="n">${kr(h.cost)}</td><td class="n ${cls(h.gain)}">${kr(h.gain)}</td><td class="n ${cls(h.gain)}">${h.cost?pct(h.gain/h.cost):'–'}</td><td class="n">${pct(h.value/tv)}</td></tr>`).join('')+'</table>':'<p class="muted">Ingen beholdning endnu – importér transaktioner.</p>';
   // fordeling
   const by=(f)=>{const m={};holdings.forEach(h=>{const k=f(h)||'Ukendt';m[k]=(m[k]||0)+h.value});return m};
   const k=by(h=>KINDS[h.sec.kind]||'Ukendt'),r=by(h=>h.sec.region);
   chart('chKind','doughnut',Object.keys(k),Object.values(k));chart('chReg','doughnut',Object.keys(r),Object.values(r));
   $('tips').innerHTML=tips(holdings,value);
   $('placement').innerHTML=placement(holdings);
+  renderFordelingExtras(holdings);renderKonti(R);renderVP(R);if(detail)renderDetail();
   renderSetup(holdings)}
 
 function tips(h,total){
@@ -383,7 +425,7 @@ function renderSetup(holdings){
   const isins=[...new Set([...holdings.map(h=>h.isin),...Object.keys(secs)])];
   $('secSetup').innerHTML=isins.length?`<table><tr><th>Navn</th><th>Type</th><th>Region</th><th>Udbytte</th><th>ÅOP %</th><th>Kurs (DKK)</th></tr>`+isins.map(i=>{const s=secs[i]||{isin:i};const nm=s.name||(holdings.find(h=>h.isin===i)||{}).name||i;
     const f=(k,t='text',w='')=>`<input type="${t}" ${t==='number'?'step="any"':''} style="width:${w||'9rem'}" value="${esc(s[k])}" data-s="${esc(i)}" data-f="${k}">`;
-    return`<tr><td>${esc(nm)}<div class="muted">${esc(i)}</div></td><td><select data-s="${esc(i)}" data-f="kind"><option value="">–</option>${Object.entries(KINDS).map(([k,v])=>`<option value="${k}"${s.kind===k?' selected':''}>${v}</option>`).join('')}</select></td><td>${f('region','text','8rem')}</td><td><select data-s="${esc(i)}" data-f="distribution"><option value="">–</option><option value="akkumulerende"${s.distribution==='akkumulerende'?' selected':''}>Akkumulerende</option><option value="udbyttebetalende"${s.distribution==='udbyttebetalende'?' selected':''}>Udbyttebetalende</option></select></td><td>${f('ter','number','5rem')}</td><td>${f('price','number','6rem')}</td></tr>`}).join('')+'</table>':'<p class="muted">Ingen værdipapirer endnu.</p>'}
+    return`<tr><td>${f('display_name','text','15rem')}<div class="muted">${esc(i)} · ${esc(s.name||nm)}</div></td><td><select data-s="${esc(i)}" data-f="kind"><option value="">–</option>${Object.entries(KINDS).map(([k,v])=>`<option value="${k}"${s.kind===k?' selected':''}>${v}</option>`).join('')}</select></td><td>${f('region','text','8rem')}</td><td><select data-s="${esc(i)}" data-f="distribution"><option value="">–</option><option value="akkumulerende"${s.distribution==='akkumulerende'?' selected':''}>Akkumulerende</option><option value="udbyttebetalende"${s.distribution==='udbyttebetalende'?' selected':''}>Udbyttebetalende</option></select></td><td>${f('ter','number','5rem')}</td><td>${f('price','number','6rem')}</td></tr>`}).join('')+'</table>':'<p class="muted">Ingen værdipapirer endnu.</p>'}
 $('addAcc').onclick=async()=>{const name=$('newAccName').value.trim();if(!name)return;
   const{error}=await sb.from('aktie_accounts').insert({name,account_type:$('newAccType').value,owner:$('newAccOwner').value.trim()||null});
   if(error)return alert(error.message);$('newAccName').value='';reload()};
@@ -449,6 +491,98 @@ async function runImport(){
     if(Object.keys(sm).length){const{error}=await sb.from('aktie_securities').upsert(Object.values(sm),{onConflict:'isin',ignoreDuplicates:true});if(error)throw error}
     $('impMsg').textContent='Færdig.';pending=null;await reload();
   }catch(e){console.error(e);$('impMsg').textContent='Fejl: '+(e.message||e);$('doImport').disabled=false}}
+
+
+/* ---------- Flere grafer og detaljesider ---------- */
+const hOpts={indexAxis:'y',scales:{x:{border:{display:false},ticks:{callback:v=>fmt(v)}},y:{grid:{display:false}}}};
+function cx(id,type,labels,datasets,opts={}){
+  if(!$(id))return;if(charts[id])charts[id].destroy();chartTheme();
+  const pal=[cv('--accent'),'#f5b942','#5b9dff','#9be7cf','#ff8a5b','#b58cff','#6b778f','#ff6b9a','#0f8f6a'];
+  datasets=datasets.map((d,i)=>{const c=pal[i%pal.length];return{borderColor:c,backgroundColor:d.colors||(type==='line'?c+'22':c),borderRadius:type==='bar'?8:0,tension:.25,pointRadius:0,borderWidth:type==='line'?2.2:0,maxBarThickness:46,...d}});
+  charts[id]=new Chart($(id),{type,data:{labels,datasets},options:{maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+    plugins:{legend:{display:datasets.length>1,position:'bottom',labels:{usePointStyle:true,boxWidth:8}},tooltip:{callbacks:{label:c=>{const v=c.chart.options.indexAxis==='y'?c.parsed.x:c.parsed.y;return (c.dataset.label?c.dataset.label+': ':'')+fmt(v)+' kr.'}}}},
+    scales:{y:{border:{display:false},ticks:{callback:v=>fmt(v)}},x:{grid:{display:false},ticks:{maxTicksLimit:12}}},...opts}})}
+const inMonth=m=>(!period.from||m>=period.from.slice(0,7))&&(!period.to||m<=period.to.slice(0,7));
+function aggSec(hs){const m={};hs.forEach(h=>{const k=h.isin;const o=m[k]||(m[k]={isin:k,name:h.name,qty:0,value:0,cost:0,gain:0});o.qty+=h.qty;o.value+=h.value;o.cost+=h.cost;o.gain+=h.gain});return Object.values(m)}
+function renderExtras(R,holdings){
+  const ser=R.series.filter(s=>inMonth(s.m));
+  cx('chVal','line',ser.map(s=>s.m),[{label:'Markedsværdi',data:ser.map(s=>Math.round(s.value))},{label:'Anskaffelsessum',data:ser.map(s=>Math.round(s.cost))},{label:'Nettoindskud',data:ser.map(s=>Math.round(s.netDep)),borderDash:[6,4]}]);
+  const yr=o=>{const k=Object.keys(o).sort();return[k,k.map(y=>Math.round(o[y]))]};
+  let[a,b]=yr(R.realByYear);cx('chReal','bar',a,[{label:'Realiseret',data:b,colors:b.map(v=>v>=0?cv('--accent'):'#ff6b6b')}]);
+  [a,b]=yr(R.feeByYear);cx('chFees','bar',a,[{label:'Gebyrer/skat',data:b,colors:b.map(v=>v>=0?cv('--accent'):'#ff6b6b')}]);
+  const A=accounts.filter(x=>R.acc[x.id]&&(R.acc[x.id].value||0)>0);
+  cx('chAccVC','bar',A.map(x=>x.name),[{label:'Værdi',data:A.map(x=>Math.round(R.acc[x.id].value||0))},{label:'Anskaffelse',data:A.map(x=>Math.round(R.acc[x.id].cost||0))}]);
+  const g=aggSec(holdings).sort((x,y)=>y.gain-x.gain);const sel=[...g.slice(0,8),...g.slice(-8)].filter((x,i,arr)=>arr.indexOf(x)===i);
+  cx('chPos','bar',sel.map(h=>h.name),[{label:'Gevinst/tab',data:sel.map(h=>Math.round(h.gain)),colors:sel.map(h=>h.gain>=0?cv('--accent'):'#ff6b6b')}],hOpts)}
+function renderFordelingExtras(holdings){
+  const grp=f=>{const m={};holdings.forEach(h=>{const k=f(h)||'Ukendt';m[k]=(m[k]||0)+h.value});return m};
+  const ow=grp(h=>(accounts.find(a=>a.id===h.account_id)||{}).owner),ty=grp(h=>ACC_TYPES[accType(h.account_id)]);
+  chart('chOwner','doughnut',Object.keys(ow),Object.values(ow));chart('chType','doughnut',Object.keys(ty),Object.values(ty));
+  const ag=aggSec(holdings).sort((x,y)=>y.value-x.value),tot=ag.reduce((s,x)=>s+x.value,0)||1,top=ag.slice(0,12);
+  cx('chTop','bar',top.map(x=>x.name),[{label:'Værdi',data:top.map(x=>Math.round(x.value))}],hOpts);
+  const sh=n=>ag.slice(0,n).reduce((s,x)=>s+x.value,0)/tot;
+  $('conc').textContent=ag.length?`Største position: ${pct(sh(1))} · Top 3: ${pct(sh(3))} · Top 5: ${pct(sh(5))} · Top 10: ${pct(sh(10))} (${ag.length} papirer)`:'';
+  const p=ag.slice(0,10),rest=ag.slice(10).reduce((s,x)=>s+x.value,0);
+  chart('chSecPie','doughnut',[...p.map(x=>x.name),...(rest?['Øvrige']:[])],[...p.map(x=>Math.round(x.value)),...(rest?[Math.round(rest)]:[])])}
+function renderKonti(R){
+  $('kontiCards').innerHTML=accounts.map(a=>{const x=R.acc[a.id]||{};const un=(x.value||0)-(x.cost||0);
+    return`<div class="card" data-open="acc:${a.id}" style="cursor:pointer"><div class="l">${esc(a.name)}</div><div class="v">${kr(x.value||0)}</div><div class="muted" style="margin-top:.7rem"><span class="chip mut">${ACC_TYPES[a.account_type]}</span> ${esc(a.owner||'')}</div><div class="muted" style="margin-top:.5rem">${x.cost?`<span class="${cls(un)}">${kr(un)} (${pct(un/x.cost)})</span> siden køb`:'Ingen beholdning'}</div></div>`}).join('');
+  const own={};accounts.forEach(a=>{const x=R.acc[a.id]||{};const k=a.owner||'Ukendt';const o=own[k]||(own[k]={value:0,cost:0,div:0,real:0});o.value+=x.value||0;o.cost+=x.cost||0;o.div+=x.div||0;o.real+=x.realized||0});
+  $('ownerTable').innerHTML='<table><tr><th>Ejer</th><th class="n">Værdi</th><th class="n">Anskaffelse</th><th class="n">Urealiseret</th><th class="n">Realiseret</th><th class="n">Udbytter</th></tr>'+Object.entries(own).map(([k,o])=>`<tr><td>${esc(k)}</td><td class="n">${kr(o.value)}</td><td class="n">${kr(o.cost)}</td><td class="n ${cls(o.value-o.cost)}">${kr(o.value-o.cost)}</td><td class="n ${cls(o.real)}">${kr(o.real)}</td><td class="n">${kr(o.div)}</td></tr>`).join('')+'</table>';
+  chart('chOwner2','doughnut',Object.keys(own),Object.values(own).map(o=>Math.round(o.value)))}
+function renderVP(R){
+  const held={};R.holdings.forEach(h=>{const o=held[h.isin]||(held[h.isin]={qty:0,value:0,cost:0});o.qty+=h.qty;o.value+=h.value;o.cost+=h.cost});
+  const only=$('vpHeld').checked;
+  const rows=Object.values(R.bySec).filter(x=>x.isin&&(!only||held[x.isin])).sort((a,b)=>((held[b.isin]||{}).value||0)-((held[a.isin]||{}).value||0)||(b.last||'').localeCompare(a.last||''));
+  $('vpTable').innerHTML=rows.length?'<table><tr><th>Værdipapir</th><th>Type</th><th>Region</th><th class="n">Antal</th><th class="n">Værdi</th><th class="n">Urealiseret</th><th class="n">Realiseret</th><th class="n">Udbytter</th><th>Første handel</th><th>Sidste handel</th></tr>'+rows.map(x=>{const h=held[x.isin]||{qty:0,value:0,cost:0},s=secs[x.isin]||{};
+    return`<tr data-open="sec:${esc(x.isin)}" style="cursor:pointer"><td>${esc(nm(x.isin,x.name))}<div class="muted">${esc(x.name)} · ${esc(x.isin)}</div></td><td>${esc(KINDS[s.kind]||'–')}</td><td>${esc(s.region||'–')}</td><td class="n">${h.qty?fmt(h.qty,2):'–'}</td><td class="n">${h.qty?kr(h.value):'–'}</td><td class="n ${cls(h.value-h.cost)}">${h.qty?kr(h.value-h.cost):'–'}</td><td class="n ${cls(x.real)}">${kr(x.real)}</td><td class="n">${kr(x.div)}</td><td style="white-space:nowrap">${esc(x.first)}</td><td style="white-space:nowrap">${esc(x.last)}</td></tr>`}).join('')+'</table>':'<p class="muted">Ingen værdipapirer.</p>'}
+$('vpHeld').onchange=()=>renderAll();
+const ACC_TAX={aktiesparekonto:'17 % lagerskat af årets afkast. Tab kan kun bruges inden for kontoen.',frie_midler:'Aktier: 27/42 % ved salg og udbytte. ETF/fonde: ofte lagerbeskatning.',aldersopsparing:'15,3 % pensionsafkastskat årligt. Udbetaling er skattefri.',ratepension:'15,3 % pensionsafkastskat årligt. Fradrag ved indbetaling.',selskab:'Særlige selskabsregler.',boerneopsparing:'Børneopsparing: se skat.dk for regler.',andet:''};
+function openDetail(kind,id){detail={kind,id};document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='p-detail'));
+  const parent=kind==='acc'?'konti':'vp';document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('active',b.dataset.t===parent));
+  $('crumb').textContent=(kind==='acc'?'Konti / ':'Værdipapirer / ')+(kind==='acc'?(accounts.find(a=>a.id===id)||{}).name:nm(id,id));renderDetail();window.scrollTo(0,0)}
+document.addEventListener('click',e=>{const el=e.target.closest('[data-open]');if(!el||e.target.closest('input,select,button'))return;const[k,id]=el.dataset.open.split(':');openDetail(k,id)});
+const kpi=(l,v,c='',chipTxt='')=>`<div class="card"><div class="l">${l}</div><div class="v ${c}">${v}${chipTxt}</div></div>`;
+function txTable(list){return list.length?'<div class="scroll"><table><tr><th>Dato</th><th>Konto</th><th>Type</th><th>Værdipapir</th><th class="n">Antal</th><th class="n">Kurs</th><th class="n">Beløb</th><th>Note</th></tr>'+list.map(t=>`<tr><td style="white-space:nowrap">${esc(t.booking_date)}</td><td>${esc(accName(t.account_id))}</td><td>${esc(t.tx_type)}</td><td>${esc(t.isin?nm(t.isin,t.security):t.security||'')}</td><td class="n">${t.quantity?fmt(t.quantity,2):''}</td><td class="n">${t.price?fmt(t.price,2):''}</td><td class="n ${cls(t.amount)}">${kr(t.amount)}</td><td class="muted">${esc(t.note||'')}</td></tr>`).join('')+'</table></div>':'<p class="muted">Ingen transaktioner.</p>'}
+function renderDetail(){
+  const root=$('detail'),back='<div class="row" style="margin-top:0"><button class="secondary" id="backBtn">← Tilbage</button></div>';
+  if(detail.kind==='acc'){
+    const a=accounts.find(x=>x.id===detail.id);if(!a){root.innerHTML=back;return}
+    const R=compute({acc:a.id}),x=R.acc[a.id]||{},un=(x.value||0)-(x.cost||0);
+    const list=txs.filter(t=>t.account_id===a.id).sort((p,q)=>(q.booking_date||'').localeCompare(p.booking_date||'')).slice(0,100);
+    root.innerHTML=back+`<h1 class="hello">${esc(a.name)}</h1><p class="sub">${ACC_TYPES[a.account_type]} · ${esc(a.owner||'')} · ${esc(ACC_TAX[a.account_type]||'')}</p>
+    <div class="cards">${kpi('Markedsværdi',kr(x.value||0))}${kpi('Anskaffelsessum',kr(x.cost||0))}${kpi('Urealiseret',kr(un),cls(un),x.cost?`<span class="chip ${un<0?'neg':''}">${pct(un/x.cost)}</span>`:'')}${kpi('Realiseret',kr(x.realized||0),cls(x.realized))}${kpi('Udbytter (netto)',kr(x.div||0),cls(x.div))}${kpi('Gebyrer og skat',kr(x.fees||0),cls(x.fees))}${kpi('Indbetalt',kr(x.deposits||0))}${kpi('Hævet',kr(x.withdrawals||0))}${kpi('Interne overførsler (netto)',kr(x.transfers||0),cls(x.transfers))}${kpi('Positioner',R.holdings.length)}</div>
+    <div class="box"><h2>Værdi, anskaffelse og indskud over tid</h2><div class="chartbox" style="height:320px"><canvas id="chDVal"></canvas></div></div>
+    <div class="grid2"><div class="box"><h2>Fordeling</h2><div class="chartbox"><canvas id="chDPos"></canvas></div></div><div class="box"><h2>Gevinst/tab pr. position</h2><div class="chartbox"><canvas id="chDGain"></canvas></div></div>
+    <div class="box"><h2>Udbytter pr. år</h2><div class="chartbox"><canvas id="chDDiv"></canvas></div></div><div class="box"><h2>Realiseret pr. år</h2><div class="chartbox"><canvas id="chDReal"></canvas></div></div></div>
+    <div class="box"><h2>Beholdning</h2>${holdTbl(R.holdings)}</div><div class="box"><h2>Seneste transaktioner</h2>${txTable(list)}</div>`;
+    const ser=R.series;cx('chDVal','line',ser.map(s=>s.m),[{label:'Markedsværdi',data:ser.map(s=>Math.round(s.value))},{label:'Anskaffelsessum',data:ser.map(s=>Math.round(s.cost))},{label:'Nettoindskud',data:ser.map(s=>Math.round(s.netDep)),borderDash:[6,4]}]);
+    const ag=aggSec(R.holdings).sort((p,q)=>q.value-p.value);chart('chDPos','doughnut',ag.map(h=>h.name),ag.map(h=>Math.round(h.value)));
+    const g=[...ag].sort((p,q)=>q.gain-p.gain);cx('chDGain','bar',g.map(h=>h.name),[{label:'Gevinst/tab',data:g.map(h=>Math.round(h.gain)),colors:g.map(h=>h.gain>=0?cv('--accent'):'#ff6b6b')}],hOpts);
+    const yr=o=>{const k=Object.keys(o).sort();return[k,k.map(y=>Math.round(o[y]))]};let[l,d]=yr(R.divByYear);cx('chDDiv','bar',l,[{label:'Udbytter',data:d}]);[l,d]=yr(R.realByYear);cx('chDReal','bar',l,[{label:'Realiseret',data:d,colors:d.map(v=>v>=0?cv('--accent'):'#ff6b6b')}]);
+  }else{
+    const isin=detail.id,s=secs[isin]||{},R=compute({isin}),sc=R.bySec[isin]||{div:0,real:0,trades:0,first:'',last:''};
+    const qty=R.holdings.reduce((t,h)=>t+h.qty,0),value=R.holdings.reduce((t,h)=>t+h.value,0),cost=R.holdings.reduce((t,h)=>t+h.cost,0),un=value-cost;
+    const list=txs.filter(t=>t.isin===isin).sort((p,q)=>(q.booking_date||'').localeCompare(p.booking_date||''));
+    const price=qty?value/qty:(s.price!=null?+s.price:null);
+    root.innerHTML=back+`<h1 class="hello">${esc(nm(isin,sc.name||isin))}</h1><p class="sub">${esc(sc.name||'')} · ${esc(isin)} · ${esc(KINDS[s.kind]||'Type ukendt')} · ${esc(s.region||'region ukendt')}${s.symbol?' · '+esc(s.symbol):''}</p>
+    <div class="cards">${kpi('Antal',qty?fmt(qty,2):'0')}${kpi('Kurs nu',price!=null?fmt(price,2)+' kr.':'–')}${kpi('Markedsværdi',kr(value))}${kpi('Anskaffelsessum',kr(cost))}${kpi('Gns. anskaffelseskurs',qty?fmt(cost/qty,2)+' kr.':'–')}${kpi('Urealiseret',kr(un),cls(un),cost?`<span class="chip ${un<0?'neg':''}">${pct(un/cost)}</span>`:'')}${kpi('Realiseret',kr(sc.real),cls(sc.real))}${kpi('Udbytter (netto)',kr(sc.div),cls(sc.div))}${kpi('Samlet afkast',kr(un+sc.real+sc.div),cls(un+sc.real+sc.div))}${kpi('Handler',sc.trades||0)}</div>
+    <div class="box"><h2>Værdi og anskaffelse over tid</h2><div class="chartbox" style="height:300px"><canvas id="chSVal"></canvas></div></div>
+    <div class="grid2"><div class="box"><h2>Kurs og dine handler</h2><div class="chartbox"><canvas id="chSPrice"></canvas></div><p class="muted">${hist[isin]?'Kurser i DKK, månedlige.':'Ingen kurshistorik endnu – tryk «Opdater kurser» under Beholdning.'}</p></div>
+    <div class="box"><h2>Antal over tid</h2><div class="chartbox"><canvas id="chSQty"></canvas></div></div>
+    <div class="box"><h2>Fordeling på konti</h2><div class="chartbox"><canvas id="chSAcc"></canvas></div></div>
+    <div class="box"><h2>Udbytter pr. år</h2><div class="chartbox"><canvas id="chSDiv"></canvas></div></div></div>
+    <div class="box"><h2>Positioner pr. konto</h2>${holdTbl(R.holdings)}</div><div class="box"><h2>Transaktioner</h2>${txTable(list)}</div>`;
+    const ser=R.series;cx('chSVal','line',ser.map(x=>x.m),[{label:'Markedsværdi',data:ser.map(x=>Math.round(x.value))},{label:'Anskaffelsessum',data:ser.map(x=>Math.round(x.cost))}]);
+    const buys={},sells={};list.forEach(t=>{const q=Math.abs(+t.quantity||0);if(!q)return;const m=(t.booking_date||'').slice(0,7),pp=Math.abs(+t.amount||0)/q,ty=typ(t.tx_type);if(ty==='buy')(buys[m]=buys[m]||[]).push(pp);else if(ty==='sell')(sells[m]=sells[m]||[]).push(pp)});
+    const avg=a=>a&&a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length*100)/100:null;
+    cx('chSPrice','line',ser.map(x=>x.m),[{label:'Kurs',data:ser.map(x=>hist[isin]?Math.round(priceAt(isin,x.m+'-31',0)*100)/100||null:null)},{label:'Køb',data:ser.map(x=>avg(buys[x.m])),showLine:false,pointRadius:5,borderColor:cv('--accent'),backgroundColor:cv('--accent')},{label:'Salg',data:ser.map(x=>avg(sells[x.m])),showLine:false,pointRadius:5,borderColor:'#ff6b6b',backgroundColor:'#ff6b6b'}],{});
+    cx('chSQty','line',ser.map(x=>x.m),[{label:'Antal',data:ser.map(x=>Math.round(x.qty*100)/100),stepped:true}]);
+    const byA={};R.holdings.forEach(h=>byA[accName(h.account_id)]=(byA[accName(h.account_id)]||0)+h.value);chart('chSAcc','doughnut',Object.keys(byA),Object.values(byA).map(Math.round));
+    const yy=Object.keys(R.divByYear).sort();cx('chSDiv','bar',yy,[{label:'Udbytter',data:yy.map(y=>Math.round(R.divByYear[y]))}]);
+  }
+  $('backBtn').onclick=()=>document.querySelector(`#tabs [data-t="${detail.kind==='acc'?'konti':'vp'}"]`).click()}
+function holdTbl(hs){return hs.length?'<div class="scroll"><table><tr><th>Værdipapir</th><th>Konto</th><th class="n">Antal</th><th class="n">Kurs</th><th class="n">Værdi</th><th class="n">Anskaffelse</th><th class="n">Gevinst</th><th class="n">%</th></tr>'+[...hs].sort((a,b)=>b.value-a.value).map(h=>`<tr data-open="sec:${esc(h.isin)}" style="cursor:pointer"><td>${esc(h.name)}<div class="muted">${esc(h.ticker)}</div></td><td>${esc(accName(h.account_id))}</td><td class="n">${fmt(h.qty,2)}</td><td class="n">${fmt(h.price,2)}</td><td class="n">${kr(h.value)}</td><td class="n">${kr(h.cost)}</td><td class="n ${cls(h.gain)}">${kr(h.gain)}</td><td class="n ${cls(h.gain)}">${h.cost?pct(h.gain/h.cost):'–'}</td></tr>`).join('')+'</table></div>':'<p class="muted">Ingen beholdning.</p>'}
 
 $('refreshPrices').onclick=async()=>{
   const isins=[...new Set(compute().holdings.map(h=>h.isin))];if(!isins.length)return;
