@@ -108,6 +108,7 @@ a{color:var(--accent)}
 <div class="sec">Analyse</div>
 <button data-t="skat"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>Skat &amp; konti</button>
 <button data-t="plan"><svg viewBox="0 0 24 24"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M7 15l4-5 3 3 5-7"/></svg>Plan &amp; mål</button>
+<button data-t="handling"><svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg>Handlingsplan</button>
 <div class="sec">Admin</div>
 <button data-t="import"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/></svg>Import</button>
 <button data-t="setup"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2-1.2L14 3h-4l-.6 2.7a7 7 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2 1.2L10 21h4l.6-2.7a7 7 0 0 0 2-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg>Konti &amp; værdipapirer</button>
@@ -171,6 +172,12 @@ a{color:var(--accent)}
   <div class="box" id="planProj"></div>
   <div class="box" id="planReb"></div>
   <div class="box" id="planIdx"></div>
+</div>
+
+<div class="panel" id="p-handling">
+  <div class="box" id="hAct"></div>
+  <div class="box" id="hFee"></div>
+  <div class="box" id="hWhat"></div>
 </div>
 
 <div class="panel" id="p-skat">
@@ -407,7 +414,7 @@ function renderAll(){
   chart('chKind','doughnut',Object.keys(k),Object.values(k));chart('chReg','doughnut',Object.keys(r),Object.values(r));
   $('tips').innerHTML=tips(holdings,value);
   $('placement').innerHTML=placement(holdings);
-  renderFordelingExtras(holdings);renderKonti(R);renderVP(R);if(detail)renderDetail();applyRuleText();renderPlan();
+  renderFordelingExtras(holdings);renderKonti(R);renderVP(R);if(detail)renderDetail();applyRuleText();renderPlan();renderHandling();
   renderSetup(holdings)}
 
 function tips(h,total){
@@ -566,6 +573,115 @@ document.addEventListener('change',e=>{const t=e.target;let hit=false;
   else if(t.dataset.psg!=null){const dim=PS.dim||'region';PS.tg=PS.tg||{};PS.tg[dim]=PS.tg[dim]||{};PS.tg[dim][t.dataset.psg]=t.value;hit=true}
   else if(t.dataset.psd){PS[t.dataset.psd]=t.value;hit=true}
   if(hit){savePS();renderPlan()}});
+
+/* ---------- Handling: årsskifte, omkostninger, hvad nu hvis ---------- */
+const median=a=>{const b=a.slice().sort((x,y)=>x-y);return b.length?b[Math.floor(b.length/2)]:0};
+const isTrade=t=>{const k=typ(t.tx_type,t.note);return k==='buy'||k==='sell'};
+const aktTaxOf=b=>b>0?(RV('aktie_sats_lav')/100)*Math.min(b,RV('aktie_progression'))+(RV('aktie_sats_hoj')/100)*Math.max(0,b-RV('aktie_progression')):0;
+function actionItems(){
+  const yr=new Date().getFullYear(),L=taxEstimate(yr),hs=compute().holdings,items=[];
+  const I=(key,sev,title,body,why)=>items.push({key,sev,title,body,why});
+  const ownerOf=n=>L.find(o=>o.name===n);
+  accounts.forEach(a=>{const li=loftInfo(a);if(!li)return;
+    if(a.account_type==='aktiesparekonto'){
+      if(li.rem<0)I('ask-over-'+a.id,'bad',`${a.name}: over indskudsloftet`,`Indskud er ca. ${kr(-li.rem)} over loftet på ${kr(li.loft)}. Tjek hos Nordnet, og ret det, så du undgår afgift.`,'Overskydende indskud på en aktiesparekonto medfører afgift. Tallet er beregnet ud fra dine importerede indsætninger og hævninger, så verificér det hos Nordnet.');
+      else if(li.rem>0&&!a.child)I('ask-room-'+a.id,'ok',`${a.name}: plads til ${kr(li.rem)} under loftet`,`Afkast på aktiesparekonto beskattes med ${pc(RV('ask_sats'))} % mod ${RV('aktie_sats_lav')}/${RV('aktie_sats_hoj')} % på frie midler. Plads, der ikke bruges, er en mulighed, du ikke udnytter. Loftet er samlet og ikke pr. år, så det haster ikke med 31/12.`,'Du kan ikke flytte papirer fra frie midler ind på en aktiesparekonto uden at sælge dem (og betale skat af en eventuel gevinst). Ny opsparing kan i stedet gå direkte ind på kontoen.')}
+    else if(a.account_type==='aldersopsparing'&&li.rem>0)I('ald-'+a.id,'warn',`${a.name}: ${kr(li.rem)} kan stadig indbetales i ${yr}`,`Årsloftet er ${kr(li.loft)}${a.near_pension?'':' (højere loft gælder, hvis der er højst 7 år til folkepension; sæt det under «Konti & værdipapirer»)'}. Indbetalinger skal være på kontoen senest 31. december for at tælle for ${yr}.`,'Ifølge Skat gælder loftet pr. år, og for meget indbetalt giver afgift (20 % ved mere end 7 år til folkepension, 40 % ved højst 7 år). Pension udbetales skattefrit, men pengene er bundet. Beslut ud fra din egen økonomi, ikke kun skatten.')});
+  if(RV('ratepension_loft'))I('rate','','Ratepension: tjek dit fradrag',`Fradragsloftet for ratepension er ${kr(RV('ratepension_loft'))} i ${yr} (privat og via arbejdsgiver samlet). Appen kender ikke dine pensionsindbetalinger uden for Nordnet.`,'Indbetalinger til ratepension giver fradrag i personlig indkomst. Tjek, om du har brugt dit fradrag, hos din pensionsudbyder og på skat.dk.');
+  /* Tabshøst */
+  L.filter(o=>!o.child).forEach(o=>{
+    const cand=hs.filter(h=>h.sec.kind==='aktie'&&accType(h.account_id)==='frie_midler'&&(accounts.find(a=>a.id===h.account_id)||{}).owner===o.name&&h.gain<-200&&h.value>1).sort((a,b)=>a.gain-b.gain);
+    const loss=-cand.reduce((s,h)=>s+h.gain,0),base=Math.max(0,o.akt);
+    if(cand.length&&base>0){const use=Math.min(loss,base),save=aktTaxOf(base)-aktTaxOf(base-use);
+      I('tab-'+o.name,'warn',`${o.name}: tab kan modregnes i årets gevinst (op til ca. ${kr(save)} i sparet skat)`,`Du har ca. ${kr(base)} i aktieindkomst i år og urealiserede tab på ca. ${kr(loss)} i aktier på frie midler. Største tab: ${cand.slice(0,4).map(h=>esc(h.name)+' '+kr(h.gain)).join(', ')}.`,'Realiserede tab på aktier kan modregnes i gevinster og udbytte (aktieindkomst), og underskud kan fremføres. Salget skal ske i ugen før 31/12 for at tælle i år. Det forudsætter, at du reelt ønsker at sælge. Tjek reglerne for tab og kurtage først, og husk at ETF\'er på lager allerede er beskattet løbende.')}
+    else if(cand.length)I('tab2-'+o.name,'','Urealiserede tab, men ingen gevinst at modregne i',`${o.name} har urealiserede tab på ca. ${kr(loss)}, men ingen positiv aktieindkomst i år at modregne i. Et realiseret tab kan dog fremføres til senere år.`,'Underskud i aktieindkomst kan fremføres og modregnes i senere års gevinster (og for ægtefæller i den andens). Det er et skattemæssigt gode, men ikke et mål i sig selv.')});
+  /* Odico/konkurs */
+  hs.filter(h=>h.sec.kind==='aktie'&&h.noPrice===false&&h.price===0&&h.value===0&&h.cost>0).forEach(h=>I('konkurs-'+h.isin,'warn',`${h.name}: tab i konkursramt aktie`,`Anskaffelsessum ${kr(h.cost)} står uden værdi. Tabet kan typisk først fradrages, når aktien er afnoteret eller konkursboet afsluttet, og fradraget er et tab på aktier, som kun kan bruges mod aktieindkomst.`,'Reglerne for, hvornår et tab er "realiseret" ved konkurs, er særlige. Spørg Nordnet eller Skat, før du regner med fradraget i år.'));
+  /* Progressionsgrænse */
+  L.filter(o=>!o.child).forEach(o=>{const base=Math.max(0,o.akt),prog=RV('aktie_progression');
+    if(base>0)I('prog-'+o.name,'',o.name+': aktieindkomst i år ca. '+kr(base),base<prog?`Du ligger under grænsen på ${kr(prog)} for den højere sats. Gevinster op til ca. ${kr(prog-base)} mere beskattes stadig med ${RV('aktie_sats_lav')} %.`:`Du er over grænsen på ${kr(prog)}. Yderligere gevinst beskattes med ${RV('aktie_sats_hoj')} %. Tab sparer derfor mest i skat nu.`,'Grænsen er pr. person (ægtefæller kan overføre ubrugt grænse, det kender appen ikke). Estimatet bygger på tallene under «Skatteestimat».')});
+  /* Børn */
+  L.filter(o=>o.child).forEach(o=>{const fr=RV('personfradrag'),left=fr-o.fradragBrugt;
+    I('barn-'+o.name,left>1?'ok':'',`${o.name}: personfradrag ${left>1?'ikke brugt op':'brugt'}`,left>1?`Estimeret kapitalindkomst i år er ca. ${kr(Math.max(0,o.kap))} mod et fradrag på ${kr(fr)}. Der er ca. ${kr(left)} tilbage, som kan dække kapitalindkomst skattefrit. Det gælder ikke på aktiesparekonto.`:`Fradraget på ${kr(fr)} er dækket af kapitalindkomsten. Yderligere kapitalindkomst beskattes.`,'Personfradraget kan bruges mod kapitalindkomst (fx lagerbeskattede ETF\'er uden for positivlisten), men kun den del af aktieindkomst, der ligger over progressionsgrænsen. Gaver fra forældre kan ændre, hvem der beskattes af udbytte og renter. Tjek reglerne på skat.dk, og tag barnets øvrige indkomst med.')});
+  /* Placering og data */
+  const bad=(placement(hs).match(/class="tip bad"/g)||[]).length;
+  if(bad)I('plac','bad',`${bad} fejlplaceringer af ETF'er/fonde`,'Se «Kræver opmærksomhed» på Overblik og placeringstjekket på Fordeling for detaljer og begrundelse.','Flytning kræver typisk salg og kan udløse skat. Vurder gevinst og omkostninger først (brug «Hvad nu hvis» nedenfor).');
+  const miss=[...new Set(hs.filter(h=>!h.sec.kind||!h.sec.region||((h.sec.kind==='etf'||h.sec.kind==='fond')&&!h.sec.skattekategori)).map(h=>h.isin))].length;
+  if(miss)I('data','','Udfyld manglende oplysninger',`${miss} papirer mangler type, region eller positivliste-status. Det gør skat, placering og rebalancering mindre præcis.`,'Udfyldes under «Konti & værdipapirer».');
+  I('dato','','Handler og indbetalinger skal ligge i tide',`Der er ${Math.max(0,Math.ceil((new Date(yr,11,31)-new Date())/864e5))} dage til 31. december. Tjek sidste handelsdag og afregning hos Nordnet, og indbetal ikke i sidste øjeblik.`,'Appen kender ikke børsernes åbningstider eller Nordnets cutoff. Planlæg med margin.');
+  return items}
+function renderAct(){
+  const yr=new Date().getFullYear(),items=actionItems();PS.done=PS.done||{};
+  const open=items.filter(i=>!PS.done[yr+':'+i.key]).length,days=Math.max(0,Math.ceil((new Date(yr,11,31)-new Date())/864e5));
+  $('hAct').innerHTML=`<h2>Handlingsplan før årsskiftet</h2><p class="sub">${days} dage til 31. december ${yr} · ${open} af ${items.length} punkter ikke afkrydset</p>`+items.map(i=>`<div class="tip ${i.sev}"><div><label style="display:flex;gap:.6rem;align-items:flex-start;cursor:pointer"><input type="checkbox" data-psdone="${esc(yr+':'+i.key)}" ${PS.done[yr+':'+i.key]?'checked':''} style="width:auto!important;min-width:0;margin-top:.3rem"><b style="margin:0">${i.title}</b></label><div style="margin-top:.3rem${PS.done[yr+':'+i.key]?';opacity:.55':''}">${i.body}</div>${i.why?`<details><summary>Hvorfor?</summary><div>${i.why}</div></details>`:''}</div></div>`).join('')+planNote('Forslag ud fra dine tal og de regler, der står under «Regler» på Konti. Det er ikke personlig rådgivning. Tjek med skat.dk eller en rådgiver, før du handler for skattens skyld. '+TAXWARN)}
+/* Gebyrer og omkostninger */
+function renderFee(){
+  const trades=txs.filter(t=>isTrade(t)&&Math.abs(+t.fees||0)>0),hs=compute().holdings,yrNow=new Date().getFullYear();
+  const byY={},cnt={};trades.forEach(t=>{const y=(t.booking_date||'').slice(0,4);byY[y]=(byY[y]||0)+Math.abs(+t.fees);cnt[y]=(cnt[y]||0)+1});
+  const ys=Object.keys(byY).sort(),ref=PD('refTer',0.2);
+  const etf=hs.filter(h=>h.sec.kind==='etf'||h.sec.kind==='fond');const agg={};etf.forEach(h=>{const o=agg[h.isin]||(agg[h.isin]={isin:h.isin,name:h.name,value:0,ter:h.sec.ter});o.value+=h.value});
+  const rows=Object.values(agg).sort((a,b)=>b.value-a.value);const withTer=rows.filter(r=>r.ter>0),noTer=rows.filter(r=>!(r.ter>0));
+  const terCost=withTer.reduce((s,r)=>s+r.value*r.ter/100,0),total=hs.reduce((s,h)=>s+h.value,0)||1;
+  const potential=withTer.reduce((s,r)=>s+Math.max(0,r.value*(r.ter-ref)/100),0);
+  const costly=trades.filter(t=>{const v=Math.abs(+t.amount)||0;return v>=100&&!/\.OLD$/i.test(t.security||'')&&Math.abs(+t.fees)/v>0.01&&(t.booking_date||'')>=(yrNow-3)+'-01-01'}).sort((a,b)=>Math.abs(+b.fees)/Math.abs(+b.amount)-Math.abs(+a.fees)/Math.abs(+a.amount)).slice(0,8);
+  const last12=trades.filter(t=>t.booking_date>=new Date(Date.now()-365*864e5).toISOString().slice(0,10)).reduce((s,t)=>s+Math.abs(+t.fees),0);
+  $('hFee').innerHTML=`<h2>Gebyrer og omkostninger</h2><p class="sub">Kurtage de seneste 12 måneder: <b>${kr(last12)}</b> · ETF-omkostninger pr. år (for de ETF'er, hvor ÅOP er udfyldt): <b>${kr(terCost)}</b> (${pct(terCost/total)} af porteføljen)</p>
+  <div class="grid2"><div class="box"><h2>Kurtage pr. år</h2><div class="chartbox"><canvas id="chFeeY"></canvas></div></div><div class="box"><h2>Antal handler med gebyr</h2><div class="scroll"><table><tr><th>År</th><th class="n">Handler</th><th class="n">Kurtage</th><th class="n">Pr. handel</th></tr>${ys.slice().reverse().map(y=>`<tr><td>${y}</td><td class="n">${cnt[y]}</td><td class="n">${kr(byY[y])}</td><td class="n">${kr(byY[y]/cnt[y])}</td></tr>`).join('')}</table></div></div></div>
+  <h2 style="margin-top:1.2rem">ETF'er og fonde: årlig omkostning (ÅOP)</h2>
+  <div class="row"><label class="muted">Sammenlign med ÅOP %</label><input type="number" step="0.05" style="width:5rem!important;min-width:0" data-ps="refTer" value="${ref}"><span class="muted">(bred global indeks-ETF koster typisk 0,1–0,25 %; skriv selv den, du vil sammenligne med)</span></div>
+  ${withTer.length?`<div class="scroll"><table><tr><th>Værdipapir</th><th class="n">Værdi</th><th class="n">ÅOP %</th><th class="n">Pr. år</th><th class="n">Mulig besparelse ved ${pc(ref)} %</th></tr>${withTer.map(r=>`<tr><td>${esc(nm(r.isin,r.name))}</td><td class="n">${kr(r.value)}</td><td class="n">${pc(r.ter)}</td><td class="n">${kr(r.value*r.ter/100)}</td><td class="n">${r.ter>ref?kr(r.value*(r.ter-ref)/100):'–'}</td></tr>`).join('')}</table></div><p>Samlet mulig besparelse: <b>${kr(potential)}</b> om året, hvis alt lå i noget til ${pc(ref)} %.</p>`:'<p class="muted">Ingen ÅOP er udfyldt endnu.</p>'}
+  ${noTer.length?`<div class="tip"><div><b>${noTer.length} ETF'er/fonde mangler ÅOP</b>${noTer.map(r=>esc(nm(r.isin,r.name))).join(', ')}. Udfyld «ÅOP %» under «Konti &amp; værdipapirer». Tallet står på fondens faktaark (KID) og på fx minask.dk/skat-positivliste for de fonde, der er på listen.</div></div>`:''}
+  ${costly.length?`<h2 style="margin-top:1.2rem">Dyre små handler (gebyr over 1 % af beløbet, seneste 3 år)</h2><div class="scroll"><table><tr><th>Dato</th><th>Papir</th><th class="n">Beløb</th><th class="n">Gebyr</th><th class="n">Gebyr %</th></tr>${costly.map(t=>`<tr><td>${esc(t.booking_date)}</td><td>${esc(nm(t.isin,t.security))}</td><td class="n">${kr(Math.abs(+t.amount))}</td><td class="n">${kr(Math.abs(+t.fees))}</td><td class="n">${pct(Math.abs(+t.fees)/Math.abs(+t.amount))}</td></tr>`).join('')}</table></div>`:''}
+  ${planNote('Kurtage er læst fra «Samlede afgifter» i dine importerede handler. ÅOP er den løbende omkostning, der trækkes i fondens kurs (ikke synlig som gebyr). En billigere ETF er ikke altid sammenlignelig: en sektor-, forsvars- eller halvlederfond har et andet indhold end en bred indeks-ETF, så sammenlign indhold og ikke kun pris. Appen foreslår ikke konkrete produkter. Valutaomkostninger, spread og depotgebyrer er ikke med, fordi de ikke fremgår af eksporten.')}`;
+  cx('chFeeY','bar',ys,[{label:'Kurtage',data:ys.map(y=>Math.round(byY[y]))}])}
+/* Hvad nu hvis */
+function renderWhat(){
+  const W=PS.wi=PS.wi||{},hsAll=compute().holdings,T0=hsAll.reduce((s,h)=>s+h.value,0)||1;
+  const acc=accounts.find(a=>a.id===W.acc)||accounts[0];if(!acc){$('hWhat').innerHTML='';return}
+  const act=W.act==='sell'?'sell':'buy';
+  const heldHere=hsAll.filter(h=>h.account_id===acc.id&&h.qty>0.0001);
+  const buyList=Object.values(secs).filter(s=>s.isin!==BENCH).sort((a,b)=>(nm(a.isin,a.name)||'').localeCompare(nm(b.isin,b.name)||''));
+  const list=act==='sell'?heldHere.map(h=>({isin:h.isin,name:h.name})):buyList.map(s=>({isin:s.isin,name:s.name}));
+  const isin=list.some(x=>x.isin===W.isin)?W.isin:(list[0]||{}).isin;
+  const amt=+W.amt>0?+W.amt:10000,medFee=Math.round(median(txs.filter(t=>isTrade(t)&&Math.abs(+t.fees)>0).map(t=>Math.abs(+t.fees)))),fee=W.fee!=null&&W.fee!==''?+W.fee:medFee;
+  const sel=`<div class="row"><select data-pswi="acc">${accounts.map(a=>`<option value="${a.id}"${a.id===acc.id?' selected':''}>${esc(a.name)}</option>`).join('')}</select><select data-pswi="act"><option value="buy"${act==='buy'?' selected':''}>Køb</option><option value="sell"${act==='sell'?' selected':''}>Sælg</option></select><select data-pswi="isin" style="max-width:22rem">${list.length?list.map(x=>`<option value="${esc(x.isin)}"${x.isin===isin?' selected':''}>${esc(nm(x.isin,x.name))}</option>`).join(''):'<option>(ingen beholdning på kontoen)</option>'}</select><label class="muted">For</label><input type="number" step="1000" style="width:8rem!important;min-width:0" data-pswi="amt" value="${amt}"><label class="muted">kr. · kurtage</label><input type="number" step="1" style="width:5rem!important;min-width:0" data-pswi="fee" value="${fee}"></div>`;
+  if(!isin){$('hWhat').innerHTML='<h2>Hvad nu hvis? Simulér et køb eller salg</h2>'+sel+'<p class="muted">Der er ingen beholdning at sælge på denne konto.</p>';return}
+  const sec=secs[isin]||{},pos=heldHere.find(h=>h.isin===isin),R=compute({acc:acc.id}),cash=(R.series[R.series.length-1]||{}).cash||0;
+  const TE=taxEstimate(new Date().getFullYear()),own=TE.find(o=>o.name===acc.owner),li=loftInfo(acc),out=[];
+  const O=(c,t,b)=>out.push(`<div class="tip ${c}"><div><b>${t}</b>${b}</div></div>`);
+  let dv=0,gain=0,sellAmt=0;
+  if(act==='sell'){const v=pos?pos.value:0;sellAmt=Math.min(amt,v);if(amt>v)O('warn','Beløbet er større end beholdningen',`Positionen er ${kr(v)}. Simuleringen bruger ${kr(v)}.`);
+    dv=-sellAmt;gain=pos&&v>0?sellAmt-pos.cost*sellAmt/v:0;
+    const at=acc.account_type,kind=sec.kind;
+    if(at==='aktiesparekonto'||at==='aldersopsparing'||at==='ratepension')O('ok','Skat: ingen ekstra skat ved salget',`Afkastet beskattes løbende (${at==='aktiesparekonto'?pc(RV('ask_sats')):pc(RV('pal_sats'))} % af årets afkast), så salget udløser ikke særskilt skat. Gevinsten i handlen er ca. ${kr(gain)}.`);
+    else if(kind==='etf'||kind==='fond')O('',`Skat: ${kr(gain)} gevinst, men ingen særskilt skat`,`ETF'er og fonde på frie midler er lagerbeskattet, så kursændringen i år er allerede med i skatteestimatet, uanset om du sælger. Salget flytter ikke skatten væsentligt.`);
+    else{const base=own?Math.max(0,own.akt):0,extra=acc.child?null:aktTaxOf(base+gain)-aktTaxOf(base);
+      O(gain>=0?'warn':'ok','Skat: realiseret '+(gain>=0?'gevinst':'tab')+' ca. '+kr(gain),acc.child?'Barnets skat afhænger af barnets øvrige indkomst. Aktieindkomst op til progressionsgrænsen beskattes med '+RV('aktie_sats_lav')+' %.':`${gain>=0?'Ekstra skat':'Sparet skat'} ca. <b>${kr(Math.abs(extra))}</b> (aktieindkomst i år før handlen: ca. ${kr(base)}, satser ${RV('aktie_sats_lav')}/${RV('aktie_sats_hoj')} %). Tab kan fremføres, hvis der ikke er gevinst at modregne i.`)}
+    O('',`Kontanter: ${kr(sellAmt-fee)} efter kurtage`,`Pengene bliver stående som kontanter på kontoen. På en aktiesparekonto kan de bruges til nye køb uden at røre indskudsloftet.`)}
+  else{dv=amt;const need=Math.max(0,amt+fee-cash);
+    if((acc.account_type==='aktiesparekonto'||acc.account_type==='aldersopsparing')&&li){
+      if(need>0){const after=li.rem-need;O(after<0?'bad':'warn','Kræver indskud: '+kr(need),`Kontoen har ca. ${kr(Math.max(0,cash))} i kontanter, så du skal indsætte ${kr(need)} først. Loft før: ${kr(li.rem)} tilbage, efter: <b>${kr(after)}</b>${after<0?' (over loftet, og det giver afgift)':''}.`)}
+      else O('ok','Loft uændret',`Beløbet dækkes af kontanter på kontoen (ca. ${kr(cash)}), så loftet (${kr(li.rem)} tilbage) ændres ikke.`)}
+    else O('',`Kontanter: ${kr(Math.max(0,cash))}`,`Husk at have penge på kontoen, eller at indsætte ${kr(Math.max(0,amt+fee-cash))} først.`);
+    if(acc.account_type==='aktiesparekonto'&&(sec.kind==='etf'||sec.kind==='fond')&&sec.skattekategori==='kapitalindkomst')O('bad','Må ikke ligge på aktiesparekonto',`${esc(nm(isin,sec.name))} står ikke på Skats positivliste, og kun positivlistede fonde må ligge på en aktiesparekonto.`);
+    else if((sec.kind==='etf'||sec.kind==='fond')&&sec.skattekategori==='kapitalindkomst'&&acc.account_type==='frie_midler')O('warn','Beskattes som kapitalindkomst',`Fonden står ikke på positivlisten og er lagerbeskattet som kapitalindkomst (op til ca. 52 %), ikke aktieindkomst.`);
+    else if((sec.kind==='etf'||sec.kind==='fond')&&acc.account_type==='frie_midler'&&!acc.child)O('',`Beskattes løbende`,`ETF'er på frie midler er lagerbeskattet (${RV('aktie_sats_lav')}/${RV('aktie_sats_hoj')} % af årets kursstigning, også uden salg). En aktiesparekonto (${pc(RV('ask_sats'))} %) kan være billigere, hvis der er plads.`);
+    if(sec.ter>0)O('',`Løbende omkostning: ca. ${kr(amt*sec.ter/100)} om året`,`ÅOP ${pc(sec.ter)} % af ${kr(amt)}, plus kurtage på ${kr(fee)} (${pct(fee/amt)} af beløbet).`);
+    else if(sec.kind==='etf'||sec.kind==='fond')O('',`Kurtage ${kr(fee)} (${pct(fee/amt)} af beløbet)`,`ÅOP er ikke udfyldt for papiret, så den løbende omkostning kan ikke vises.`)}
+  /* Fordeling før/efter */
+  const dims=[['Region',h=>h.sec.region||'Ukendt'],['Type',h=>KINDS[h.sec.kind]||'Ukendt']];
+  const T1=T0+dv-(act==='buy'?fee:0);const tabs=dims.map(([n,f])=>{const before={},after={};hsAll.forEach(h=>{const c=f(h);before[c]=(before[c]||0)+h.value;after[c]=(after[c]||0)+h.value});
+    const c0=f({sec});after[c0]=(after[c0]||0)+dv-(act==='buy'?fee:0);
+    const cats=[...new Set([...Object.keys(before),...Object.keys(after)])].sort((a,b)=>(before[b]||0)-(before[a]||0));
+    return`<div class="box" style="margin-bottom:0"><h2>${n}</h2><div class="scroll"><table><tr><th>${n}</th><th class="n">Før</th><th class="n">Efter</th><th class="n">Ændring</th></tr>${cats.map(c=>{const b=(before[c]||0)/T0,a=(after[c]||0)/Math.max(1,T1),d=(a-b)*100;return`<tr><td>${esc(c)}</td><td class="n">${pct(b)}</td><td class="n">${pct(a)}</td><td class="n ${Math.abs(d)<.05?'':cls(d)}">${Math.abs(d)<.05?'–':(d>0?'+':'')+fmt(d,1)+' pp'}</td></tr>`}).join('')}</table></div></div>`}).join('');
+  $('hWhat').innerHTML=`<h2>Hvad nu hvis? Simulér et køb eller salg</h2>${sel}${out.join('')}<div class="grid2" style="margin-top:1rem">${tabs}</div>${planNote('Simuleringen bruger de seneste kurser i appen og gennemsnitlig anskaffelsessum, og regner med det kurtagebeløb, du skriver (standard: din typiske tidligere kurtage). Den gennemfører ingen handel. Skatten er et estimat og afhænger af din samlede indkomst. '+TAXWARN)}`}
+function renderHandling(){if(!$('p-handling')||!$('p-handling').classList.contains('active'))return;
+  const safe=(f,id)=>{try{f()}catch(e){console.error(e);$(id).innerHTML='<p class="muted">Kunne ikke beregne: '+esc(e.message||e)+'</p>'}};
+  safe(renderAct,'hAct');safe(renderFee,'hFee');safe(renderWhat,'hWhat');applyRuleText($('p-handling'))}
+document.addEventListener('change',e=>{const t=e.target;let hit=false;
+  if(t.dataset.psdone){PS.done=PS.done||{};PS.done[t.dataset.psdone]=t.checked;hit=true}
+  else if(t.dataset.pswi){PS.wi=PS.wi||{};PS.wi[t.dataset.pswi]=t.value;if(t.dataset.pswi==='acc'||t.dataset.pswi==='act')delete PS.wi.isin;hit=true}
+  if(hit){savePS();renderHandling()}});
 
 /* ---------- Setup ---------- */
 function renderSetup(holdings){
