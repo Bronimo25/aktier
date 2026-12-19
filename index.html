@@ -352,7 +352,7 @@ async function reload(){
 function buildPeriod(){
   const ys=[...new Set(txs.map(t=>(t.booking_date||'').slice(0,4)).filter(Boolean))].sort().reverse();
   const cur=new Date().getFullYear();
-  const opts=[['all','Hele perioden'],['ytd','I år'],['12m','Seneste 12 mdr.'],...ys.map(y=>['y'+y,y]),['custom','Valgfri periode …']];
+  const opts=[['all','Hele perioden'],['today','I dag'],['1w','1 uge'],['1m','1 måned'],['3m','3 måneder'],['6m','6 måneder'],['12m','1 år'],['3y','3 år'],['ytd','I år'],...ys.map(y=>['y'+y,y]),['custom','Valgfri periode …']];
   const sel=$('period'),prev=sel.value||localStorage.getItem('aktier.period')||'all';
   sel.innerHTML=opts.map(([v,l])=>`<option value="${v}">${l}</option>`).join('');
   sel.value=opts.some(o=>o[0]===prev)?prev:'all';applyPeriod(false)}
@@ -361,7 +361,13 @@ function applyPeriod(render=true){
   $('pFrom').style.display=$('pTo').style.display=v==='custom'?'':'none';
   if(v==='all')period={from:null,to:null,label:'Hele perioden'};
   else if(v==='ytd')period={from:yr+'-01-01',to:null,label:'I år'};
-  else if(v==='12m'){const d=new Date(now);d.setFullYear(yr-1);period={from:iso(d),to:null,label:'Seneste 12 mdr.'}}
+  else if(v==='today')period={from:iso(now),to:null,label:'I dag',short:true};
+  else if(v==='1w'){const d=new Date(now);d.setDate(d.getDate()-7);period={from:iso(d),to:null,label:'1 uge',short:true}}
+  else if(v==='1m'){const d=new Date(now);d.setMonth(d.getMonth()-1);period={from:iso(d),to:null,label:'1 måned',short:true}}
+  else if(v==='3m'){const d=new Date(now);d.setMonth(d.getMonth()-3);period={from:iso(d),to:null,label:'3 måneder',short:true}}
+  else if(v==='6m'){const d=new Date(now);d.setMonth(d.getMonth()-6);period={from:iso(d),to:null,label:'6 måneder',short:true}}
+  else if(v==='12m'){const d=new Date(now);d.setFullYear(yr-1);period={from:iso(d),to:null,label:'1 år',short:true}}
+  else if(v==='3y'){const d=new Date(now);d.setFullYear(yr-3);period={from:iso(d),to:null,label:'3 år',short:true}}
   else if(v==='custom')period={from:$('pFrom').value||null,to:$('pTo').value||null,label:`${$('pFrom').value||'start'} – ${$('pTo').value||'nu'}`};
   else period={from:v.slice(1)+'-01-01',to:v.slice(1)+'-12-31',label:v.slice(1)};
   try{localStorage.setItem('aktier.period',v)}catch{}
@@ -405,10 +411,11 @@ function compute(opts={}){
         p.qty-=sold;p.cost-=avg*sold;if(p.qty<1e-9){p.qty=0;p.cost=0}}
     }
   };
-  const lastT={};
+  const lastT={},D=[];
   const snap=t=>{const m=(t.booking_date||'').slice(0,7);if(!m)return;let cost=0;const qty={};
     Object.values(pos).forEach(p=>{cost+=p.cost;if(p.isin&&p.qty>1e-9){qty[p.isin]=(qty[p.isin]||0)+p.qty;if(p.lastPrice!=null)lastT[p.isin]=p.lastPrice}});
-    S[m]={cost,nd:run.nd,div:run.div,real:run.real,cash:run.cash,flow:run.flow,qty,last:{...lastT}}};
+    S[m]={cost,nd:run.nd,div:run.div,real:run.real,cash:run.cash,flow:run.flow,qty,last:{...lastT}};
+    const e={d:t.booking_date,cash:run.cash,flow:run.flow,qty,last:{...lastT}};if(D.length&&D[D.length-1].d===e.d)D[D.length-1]=e;else D.push(e)};
   list.forEach(t=>{step(t);snap(t)});
   Object.values(late).flat().forEach(t=>{const p=P(t);doOut(t,p,Math.abs(+t.quantity||0),t.account_id+'|'+t.booking_date)});
   const holdings=Object.values(pos).filter(p=>p.qty>1e-9&&p.isin&&(p.cost>0.5||(secs[p.isin]||{}).price!=null)).map(p=>{
@@ -422,9 +429,24 @@ function compute(opts={}){
       for(const[isin,q]of Object.entries(cur.qty)){value+=q*priceAt(isin,key+'-31',cur.last[isin]);qsum+=q}
       series.push({m:key,cost:cur.cost,netDep:cur.nd,div:cur.div,real:cur.real,cash:cur.cash,flow:cur.flow,value,qty:qsum});m++;if(m>12){m=1;y++}}
     if(series.length)series[series.length-1].value=holdings.reduce((x,h)=>x+h.value,0)}
-  return{holdings,acc,divByYear,realByYear,feeByYear,bySec,series}}
+  return{holdings,acc,divByYear,realByYear,feeByYear,bySec,series,daily:D}}
 
-function periodReturn(ser){
+function dailyOk(){const c=new Date(Date.now()-30*864e5).toISOString().slice(0,10);return Object.values(hist).some(h=>h.filter(x=>x.d>=c).length>=5)}
+function shortReturn(R){
+  const D=R.daily||[];if(!D.length)return null;
+  const from=period.from,ref=new Date(from+'T12:00:00');ref.setDate(ref.getDate()-1);const refD=ref.toISOString().slice(0,10);
+  const last=D[D.length-1];let prev=null;for(const e of D){if(e.d<=refD)prev=e;else break}
+  const now=R.holdings.reduce((x,h)=>x+h.value,0)+last.cash;
+  let w0=0,f0=0;
+  if(prev){f0=prev.flow;w0=prev.cash;
+    for(const[isin,q]of Object.entries(prev.qty)){const h=hist[isin]||[];let hp=null;for(const x of h){if(x.d<=refD)hp=x;else break}
+      const stale=!hp||(Date.parse(refD)-Date.parse(hp.d))>10*864e5;
+      const cur=(secs[isin]||{}).price;
+      w0+=q*(stale?(cur!=null&&cur!==''?+cur:(prev.last[isin]||0)):hp.p)}}
+  const F=last.flow-f0,gain=now-w0-F,den=w0+F/2;
+  return{gain,twr:den>1?gain/den:0}}
+function periodReturn(ser,R){
+  if(period.short&&R)return shortReturn(R);
   const inP=ser.filter(s=>inMonth(s.m));if(!inP.length)return null;
   const prev=ser[ser.indexOf(inP[0])-1]||null;
   let gain=0,tw=1,prevW=prev?prev.value+prev.cash:0,prevF=prev?prev.flow:0;
@@ -451,7 +473,7 @@ function renderAll(){
   const sum=k=>Object.values(acc).reduce((s,a)=>s+(a[k]||0),0);
   const value=sum('value'),cost=sum('cost'),realized=sum('realized'),div=sum('div'),fees=sum('fees');
   const periodOn=!!(period.from||period.to);
-  const pr=periodOn?periodReturn(R.series):null;
+  const pr=periodOn?periodReturn(R.series,R):null;
   const total=periodOn?(pr?pr.gain:realized+div+fees):value-cost+realized+div+fees;
   const chip=(n,t)=>`<span class="chip ${n>0?'':n<0?'neg':'mut'}">${t}</span>`;
   const unreal=value-cost;
@@ -463,7 +485,7 @@ function renderAll(){
     ['Nettoindskud',kr(sum('deposits')-sum('withdrawals')),`<span class="chip mut">Anskaffelse ${kr(cost)}</span>`,''],
     ['Gebyrer og skat',kr(fees),'',cls(fees)]]
     .map(([l,v,c,k])=>`<div class="card"><div class="l">${l}</div><div class="v ${k}">${v}${c}</div></div>`).join('');
-  $('periodNote').textContent=periodOn?`Periode: ${period.label}. Afkast i perioden = ændring i samlet værdi (papirer + kontanter) minus indbetalinger, dvs. inkl. kursudvikling, udbytter og gebyrer; procenten er tidsvægtet pr. måned. Realiseret, udbytter, gebyrer og indskud er kun for perioden. Markedsværdi og beholdning er nuværende stand.${Object.keys(hist).length?'':' Kurshistorik mangler: tryk «Opdater kurser» under Beholdning, ellers undervurderes kursudviklingen.'}`:'';
+  $('periodNote').textContent=periodOn?`Periode: ${period.label}. Afkast i perioden = ændring i samlet værdi (papirer + kontanter) minus indbetalinger, dvs. inkl. kursudvikling, udbytter og gebyrer; procenten er tidsvægtet${period.short?' (dagskurser; «I dag» måles mod sidste lukkekurs)':' pr. måned'}. Realiseret, udbytter, gebyrer og indskud er kun for perioden. Markedsværdi og beholdning er nuværende stand.${Object.keys(hist).length?'':' Kurshistorik mangler: tryk «Opdater kurser» under Beholdning, ellers undervurderes kursudviklingen.'}${period.short&&!dailyOk()?' Daglig kurshistorik er ikke hentet endnu: tryk «Opdater kurser» under Beholdning én gang.':''}`:'';
   const hr=new Date().getHours();$('hello').textContent=(hr<5?'Godnat':hr<10?'Godmorgen':hr<17?'Goddag':'Godaften');
   const attn=(placement(holdings).match(/class="tip (bad|warn)"/g)||[]).length;
   $('attN').textContent=attn?attn+' åbne':'alt ok';
