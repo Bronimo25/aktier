@@ -598,13 +598,14 @@ function renderProj(){
   cx('chProj','line',lab,[{label:'Forsigtigt',data:sims[0].tot.map(N0)},{label:'Forventet',data:sims[1].tot.map(N0)},{label:'Optimistisk',data:sims[2].tot.map(N0)},{label:'Indbetalt (uden afkast)',data:sims[1].dep.map(v=>N0(start+v)),borderDash:[6,4]},{label:'Mål',data:lab.map(()=>goal),borderDash:[2,4]}])}
 /* 3. Rebalancering */
 function renderReb(){
-  const dim=PS.dim||'region',hs=compute().holdings,T=hs.reduce((s,h)=>s+h.value,0)||1;
+  const dim=PS.dim||'region',hs=compute().holdings;let T=hs.reduce((s,h)=>s+h.value,0)||1;
   const cat=h=>dim==='region'?(h.sec.region||'Ukendt'):(KINDS[h.sec.kind]||'Ukendt');
   const cur={};hs.forEach(h=>{
-    if(dim==='sector'){const w=h.sec.sector_weights,tw=w&&Object.values(w).reduce((a,b)=>a+(+b||0),0);
+    if(dim==='sector'){if(!h.sec.kind&&!h.sec.sector&&!h.sec.sector_weights)return;const w=h.sec.sector_weights,tw=w&&Object.values(w).reduce((a,b)=>a+(+b||0),0);
       if(tw>0)Object.entries(w).forEach(([k,x])=>{cur[k]=(cur[k]||0)+h.value*(+x)/tw});
       else{const c=h.sec.sector||'Ukendt';cur[c]=(cur[c]||0)+h.value}}
     else{const c=cat(h);cur[c]=(cur[c]||0)+h.value}});
+  if(dim==='sector')T=Object.values(cur).reduce((x,y)=>x+y,0)||1;
   PS.tg=PS.tg||{};const tg=PS.tg[dim]=PS.tg[dim]||{};
   const cats=[...new Set([...Object.keys(cur),...Object.keys(tg)])].sort((a,b)=>(cur[b]||0)-(cur[a]||0));
   const tgt=c=>tg[c]!=null&&tg[c]!==''?+tg[c]:null,sumT=cats.reduce((s,c)=>s+(tgt(c)||0),0),hasT=cats.some(c=>tgt(c)!=null);
