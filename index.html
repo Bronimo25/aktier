@@ -125,6 +125,7 @@ input[type=checkbox]{accent-color:var(--accent)}
 <div class="sec">Analyse</div>
 <button data-t="skat"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>Skat &amp; konti</button>
 <button data-t="plan"><svg viewBox="0 0 24 24"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M7 15l4-5 3 3 5-7"/></svg>Plan &amp; mål</button>
+<button data-t="rsu"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h7"/><path d="M9 17h5"/></svg>Teradyne RSU'er</button>
 <button data-t="handling"><svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg>Handlingsplan</button>
 <div class="sec">Admin</div>
 <button data-t="import"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/></svg>Import</button>
@@ -189,6 +190,55 @@ input[type=checkbox]{accent-color:var(--accent)}
   <div class="box" id="planProj"></div>
   <div class="box" id="planReb"></div>
   <div class="box" id="planIdx"></div>
+</div>
+
+<div class="panel" id="p-rsu">
+  <div class="box"><h2>Guide: Teradyne RSU'er og skat</h2>
+  <div class="tip warn"><div><b>Vigtigt:</b> Generel vejledning bygget på skat.dk og en afgørelse fra Skatterådet. Ikke personlig skatterådgivning. Guiden forudsætter, at du selv skal indberette RSU'erne (arbejdsgiveren indberetter ikke) og at de beskattes som løn ved vesting (§16, ikke §7P). Bekræft det med HR eller en revisor, inden du indberetter første gang.</div></div>
+
+  <h3>Kort svar: skal du gøre noget, når aktierne tildeles?</h3>
+  <div class="tip"><div><b>Selve tildelingen (grant) udløser normalt ingen skat</b>, når RSU'erne først skal optjenes (vest). Skat udløses typisk <b>når RSU'erne vester og du får aktierne</b>, som lønindkomst af aktiernes værdi den dag. Derefter beskattes du igen <b>når du sælger</b>, som aktieindkomst af gevinst/tab. Er aktierne allerede frie ved tildelingen (ingen optjeningsperiode), beskattes de typisk allerede der. Tjek din grant-aftale.</div></div>
+
+  <h3>De tre tidspunkter</h3>
+  <table class="wraptbl">
+  <tr><th style="width:18%">Tidspunkt</th><th style="width:34%">Hvad sker der skattemæssigt</th><th>Hvad skal du gøre</th></tr>
+  <tr><td>1. Grant (tildeling af RSU'er)</td><td>Normalt ingen beskatning, du har kun en betinget ret.</td><td>Gem grant-aftalen og vesting-planen.</td></tr>
+  <tr><td>2. Vesting (aktierne frigives til dit Fidelity-depot)</td><td>Aktiernes markedsværdi (USD omregnet til DKK på dagen) beskattes som <b>lønindkomst</b> (ligningslovens §16), uden hensyn til om du sælger. Skatterådet har bekræftet vesting-tidspunktet for RSU'er (se kilder). Din arbejdsgiver indberetter det ikke, så du skal selv indberette det.</td><td><b>Du indberetter selv</b> vesting-værdien (antal aktier × kurs i USD × USD/DKK-kurs på vesting-dagen) som personlig indkomst i <b>rubrik 15</b> i årsopgørelsen/oplysningsskemaet for vesting-året. Der er ikke trukket A-skat, så læg beløbet ind på forskudsopgørelsen (indkomst uden A-skat), eller betal frivilligt, ellers får du restskat. Gem vesting-bilaget fra Fidelity.</td></tr>
+  <tr><td>3. Salg</td><td><b>Aktieindkomst</b>: gevinst = salgspris minus anskaffelsessum. Anskaffelsessummen er den værdi, du blev lønbeskattet af ved vesting (ikke 0 kr.). Er du lønbeskattet i vesting-året, er det kun kursudviklingen derefter (og valutakursen), der beskattes ved salget. Sælger du af flere partier, bruges gennemsnitsmetoden for samme selskab.</td><td>Fidelity indberetter ikke til Skat, så du skal selv oplyse gevinst/tab på udenlandske børsnoterede aktier i <b>rubrik 454</b> (se nedenfor). Gem salgsbilag.</td></tr>
+  </table>
+
+  <h3>Hvad skal udfyldes på skat.dk, trin for trin</h3>
+  <ol>
+    <li><b>Efter hver vesting (løbende):</b> Notér dato, antal aktier, kurs (USD) og USD/DKK-kurs, og regn værdien i DKK ud. Læg beløbet ind på forskudsopgørelsen som indkomst uden skattetræk, så restskatten bliver mindre. Gem Fidelity-bilaget.</li>
+    <li><b>Når årsopgørelsen er klar (typisk marts):</b> Ret årsopgørelsen i TastSelv og skriv samlet vesting-værdi for året i <b>rubrik 15</b> (personlig indkomst). Tjek først, at beløbet ikke allerede står under «Oplysninger om løn» eller «Aktieoplysninger», så det ikke indberettes to gange.</li>
+    <li><b>Registrér dit udenlandske depot (Fidelity):</b> Skat skal have besked om udenlandske investeringer, <b>senest 1. juli</b> året efter indkomståret. Opgiv depotet og kursværdien pr. 31. december i danske kroner. Det gøres i TastSelv (Ret årsopgørelsen/oplysningsskema).</li>
+    <li><b>Hvis du har solgt aktier i året:</b> oplys gevinst eller tab i <b>rubrik 454</b> (Teradyne er børsnoteret i USA, selv beregnet). Beregn i DKK: salgsværdi omregnet til kursen på salgsdagen minus anskaffelsessum omregnet til kursen på vesting-dagen. Tab kan fradrages i aktiegevinster, men kun hvis Skat har modtaget oplysningerne i tide (frist 1. juli).</li>
+    <li><b>Udbytte:</b> Teradyne betaler et lille kvartalsvist udbytte. Oplys det i <b>rubrik 63</b> (udenlandsk børsnoteret udbytte, land med dobbeltbeskatningsaftale), og betalt udenlandsk udbytteskat i <b>rubrik 496</b>. Har du udfyldt W-8BEN hos Fidelity, trækkes typisk 15 % kildeskat i USA. Denne kan modregnes i din danske skat.</li>
+    <li><b>Tjek årsopgørelsen (typisk marts-april):</b> Er alt forhåndsudfyldt korrekt? Ret hvad der mangler. Fristen for at rette årsopgørelsen er normalt 1. maj, men for udenlandske investeringer er den 1. juli (verificér årets datoer på skat.dk).</li>
+  </ol>
+
+  <h3>Gem fra Fidelity (til alle år)</h3>
+  <ul>
+    <li>Grant-aftale og vesting-plan (antal, datoer).</li>
+    <li>Bekræftelse på hver vesting/«release»: dato, antal aktier, kurs (USD), eventuel tilbageholdt skat eller solgte aktier til at dække skat (sell-to-cover).</li>
+    <li>Handelsbekræftelser ved salg: dato, antal, kurs, gebyrer.</li>
+    <li>Årsopgørelser/«Year-end statement» og udbytteopgørelse (inkl. kildeskat). Depotets værdi pr. 31. december.</li>
+    <li>USD/DKK-kurs for hver vesting og hvert salg (fx Nationalbankens kurs for dagen) og dokumentation for din beregning.</li>
+    <li>Kopi af din lønseddel for vesting-måneden.</li>
+  </ul>
+
+  <h3>Det er usikkert, så spørg</h3>
+  <div class="tip warn"><div>
+  <ul>
+  <li><b>Skat efter §16 eller §7P?</b> Under §7P beskattes du først ved salg som aktieindkomst (ikke løn ved vesting), men det kræver en særlig aftale, hvor arbejdsgiveren giver afkald på lønfradrag. For RSU'er fra et amerikansk moderselskab er det ikke det normale. Spørg HR.</li>
+  <li><b>Rubrik 15 og skattetræk:</b> Du har oplyst, at arbejdsgiveren ikke indberetter. Kontrollér hos HR, at der heller ikke er indberettet noget andet steds, og om arbejdsgiveren eventuelt trækker skat andet sted (fx via sell-to-cover), så du ikke betaler dobbelt.</li>
+  <li><b>Rubriknumre ændrer sig:</b> Verificér dem i årets oplysningsskema/TastSelv. Valutakurs: der findes ikke en enkelt påbudt kilde, brug en dokumenteret officiel kurs konsekvent.</li>
+  <li><b>Frister:</b> Datoerne for ret årsopgørelse og udenlandsforhold flyttes lejlighedsvist, tjek skat.dk hvert år.</li>
+  <li><b>Opfølgning:</b> Skat har en telefonrådgivning for aktieløn: spørg også Skattestyrelsen, hvis HR ikke kan svare.</li>
+  </ul></div></div>
+
+  <p class="muted">Kilder: <a href="https://skat.dk/borger/aktier-og-andre-vaerdipapirer/skat-af-aktieloen-og-medarbejderaktier" target="_blank" rel="noopener">skat.dk: Skat af aktieløn og medarbejderaktier</a> (tre ordninger §7P/§28/§16, rubrikker 15, 63, 454, 496, gennemsnitsmetode, frist 1. juli) · <a href="https://skat.dk/borger/udlandsforhold/du-bor-i-danmark-og-har-indkomst-fra-udlandet/giv-os-besked-om-dine-udenlandske-investeringer-senest-1-juli" target="_blank" rel="noopener">skat.dk: Giv os besked om dine udenlandske investeringer senest 1. juli</a> · <a href="https://www.lovguiden.dk/dokument/skatteraadet/04-10-2007-beskatning-af-restricted-stock-units-ved-vesting-tidspunkt" target="_blank" rel="noopener">Skatterådet 2007: RSU'er beskattes ved vesting</a>. Sidst researchet 19. december 2026. Ikke personlig skatterådgivning.</p>
+  </div>
 </div>
 
 <div class="panel" id="p-handling">
