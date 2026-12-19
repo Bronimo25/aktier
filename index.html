@@ -282,6 +282,8 @@ async function boot(){
   $('newAccType').innerHTML=Object.entries(ACC_TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
   await reload();
 }
+let lastLoad=0;
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&booted&&Date.now()-lastLoad>10*60*1000)reload()});
 async function reload(){
   try{
     $('status').textContent='Henter data…';
@@ -290,7 +292,8 @@ async function reload(){
     txs=await fetchAll('aktie_transactions','booking_date,nordnet_id');
     try{rules=Object.fromEntries((await fetchAll('aktie_rules','key')).map(r=>[r.key,r]))}catch(e){console.warn('rules',e)}
     hist={};(await fetchAll('aktie_price_history','isin,price_date')).forEach(r=>(hist[r.isin]=hist[r.isin]||[]).push({d:r.price_date,p:+r.price}));
-    $('status').textContent=`${txs.length} transaktioner · ${accounts.length} konti`;buildPeriod();
+    const lastPx=Object.values(secs).filter(x=>x.price_source==='yahoo'&&x.updated_at).map(x=>Date.parse(x.updated_at)).reduce((m,v)=>Math.max(m,v),0);lastLoad=Date.now();
+    $('status').textContent=`${txs.length} transaktioner · ${accounts.length} konti`+(lastPx?` · kurser opdateret ${new Date(lastPx).toLocaleString('da-DK',{weekday:'short',hour:'2-digit',minute:'2-digit'})}`:'');buildPeriod();
   }catch(e){console.error(e);$('status').textContent='Kunne ikke hente data: '+e.message}
   renderAll();
 }
