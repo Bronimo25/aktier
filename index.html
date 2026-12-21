@@ -2,7 +2,7 @@
 <html lang="da">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <script src="bronimo-settings.js" data-default-theme="dark"></script>
 <title>Aktie command center</title>
 <link rel="manifest" href="manifest.json">
@@ -102,6 +102,17 @@ a{color:var(--accent)}
 }
 .fld{display:flex;flex-direction:column;gap:.2rem;font-size:.8rem}
 input[type=checkbox]{accent-color:var(--accent)}
+/* Kun lodret scroll: intet sidelæns træk eller zoom på telefonen (21. dec).
+   Grid-kolonner må krympe under indholdets bredde, så brede tabeller ruller i deres egen boks i stedet for at gøre siden bredere.
+   Lange ord brydes. Bevidst vandrette rækker (fanebjælken) og tabeller ruller stadig vandret i deres egen boks. */
+html{overflow-x:hidden;overscroll-behavior-x:none}
+body{overflow-wrap:break-word}
+.cards>*,.grid2>*{min-width:0}
+@media(max-width:860px){
+ html,body{max-width:100%;touch-action:pan-x pan-y}
+ body{overflow-wrap:anywhere}table{overflow-wrap:normal}.card{overflow-wrap:break-word}.loftrow{flex-wrap:wrap;row-gap:0!important}
+ .grid2{grid-template-columns:minmax(0,1fr)}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 </style>
 </head>
 <body>
@@ -905,7 +916,7 @@ function loftInfo(a){
 function loftBar(l,compact){
   if(!l)return'';const p=Math.max(0,Math.min(1,l.used/l.loft)),col=l.rem<0?'#ff6b6b':p>.9?'#f5b942':'var(--accent)';
   const over=l.rem<0?` <span class="chip neg">over loftet med ${kr(-l.rem)}</span>`:'';
-  return`<div style="margin-top:.7rem"><div class="muted" style="display:flex;justify-content:space-between;gap:.5rem"><span>${l.title}</span><span>${kr(l.used)} af ${kr(l.loft)}</span></div><div style="height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin:.3rem 0"><div style="width:${(p*100).toFixed(1)}%;height:100%;background:${col}"></div></div><div style="font-size:.9rem"><b>${l.rem>=0?kr(l.rem)+' tilbage':'Ingen plads tilbage'}</b>${over}</div>${compact?'':`<div class="muted" style="margin-top:.4rem">${esc(l.note)} Regel for ${l.year}${l.src?` · <a href="${esc(l.src)}" target="_blank" rel="noopener">kilde</a>`:''}${l.conf==='usikker'?' · <span class="chip amb">usikkert, tjek kilden</span>':''}</div>`}</div>`}
+  return`<div style="margin-top:.7rem"><div class="muted loftrow" style="display:flex;justify-content:space-between;gap:.5rem"><span>${l.title}</span><span>${kr(l.used)} af ${kr(l.loft)}</span></div><div style="height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin:.3rem 0"><div style="width:${(p*100).toFixed(1)}%;height:100%;background:${col}"></div></div><div style="font-size:.9rem"><b>${l.rem>=0?kr(l.rem)+' tilbage':'Ingen plads tilbage'}</b>${over}</div>${compact?'':`<div class="muted" style="margin-top:.4rem">${esc(l.note)} Regel for ${l.year}${l.src?` · <a href="${esc(l.src)}" target="_blank" rel="noopener">kilde</a>`:''}${l.conf==='usikker'?' · <span class="chip amb">usikkert, tjek kilden</span>':''}</div>`}</div>`}
 function renderRules(){
   const el=$('rulesBox');if(!el)return;const rs=Object.values(rules).sort((a,b)=>a.key.localeCompare(b.key));
   const last=rs.reduce((m,r)=>Math.max(m,r.checked_at?Date.parse(r.checked_at):0),0);
