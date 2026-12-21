@@ -2,7 +2,7 @@
 <html lang="da">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script src="bronimo-settings.js" data-default-theme="dark"></script>
 <title>Aktie command center</title>
 <link rel="manifest" href="manifest.json">
@@ -102,17 +102,6 @@ a{color:var(--accent)}
 }
 .fld{display:flex;flex-direction:column;gap:.2rem;font-size:.8rem}
 input[type=checkbox]{accent-color:var(--accent)}
-/* Kun lodret scroll: intet sidelæns træk eller zoom på telefonen (21. dec).
-   Grid-kolonner må krympe under indholdets bredde, så brede tabeller ruller i deres egen boks i stedet for at gøre siden bredere.
-   Lange ord brydes. Bevidst vandrette rækker (fanebjælken) og tabeller ruller stadig vandret i deres egen boks. */
-html{overflow-x:hidden;overscroll-behavior-x:none}
-body{overflow-wrap:break-word}
-.cards>*,.grid2>*{min-width:0}
-@media(max-width:860px){
- html,body{max-width:100%;touch-action:pan-x pan-y}
- body{overflow-wrap:anywhere}table{overflow-wrap:normal}.card{overflow-wrap:break-word}.loftrow{flex-wrap:wrap;row-gap:0!important}
- .grid2{grid-template-columns:minmax(0,1fr)}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
 </style>
 </head>
 <body>
@@ -150,6 +139,7 @@ body{overflow-wrap:break-word}
   <p class="muted" id="periodNote" style="margin:-.6rem 0 1.4rem"></p>
   <div class="box" id="aiBox"><div class="row" style="justify-content:space-between;margin-top:0"><h2 style="margin:0">AI-analyse af porteføljen</h2><button id="aiBtn">Analysér portefølje</button></div>
     <p class="muted">Sender kun et resumé (papirer, værdi, fordeling og kontotyper) til Claude, ingen transaktioner, konto- eller personnavne. Forslagene er input til overvejelse, ikke personlig rådgivning.</p><div id="aiOut"></div></div>
+  <div class="box" id="divBox"><h2 style="margin-top:0">Forslag til bedre spredning</h2><div id="divOut"></div></div>
   <div class="box"><h2>Kræver opmærksomhed <span class="chip amb" id="attN"></span></h2><div id="attention"></div></div>
   <div class="grid2">
     <div class="box"><h2>Markedsværdi pr. konto</h2><div class="chartbox"><canvas id="chAcc"></canvas></div></div>
@@ -480,6 +470,7 @@ function chart(id,type,labels,data,opts={}){
       scales:type==='bar'?{y:{border:{display:false},ticks:{callback:v=>fmt(v)}},x:{grid:{display:false}}}:{},...opts}})}
 function renderAll(){
   if(!$('app')||$('app').style.display==='none')return;
+  try{renderDiv()}catch(e){console.warn('renderDiv',e)}
   const R=compute();const{holdings,acc,divByYear}=R;
   const sum=k=>Object.values(acc).reduce((s,a)=>s+(a[k]||0),0);
   const value=sum('value'),cost=sum('cost'),realized=sum('realized'),div=sum('div'),fees=sum('fees');
@@ -916,7 +907,7 @@ function loftInfo(a){
 function loftBar(l,compact){
   if(!l)return'';const p=Math.max(0,Math.min(1,l.used/l.loft)),col=l.rem<0?'#ff6b6b':p>.9?'#f5b942':'var(--accent)';
   const over=l.rem<0?` <span class="chip neg">over loftet med ${kr(-l.rem)}</span>`:'';
-  return`<div style="margin-top:.7rem"><div class="muted loftrow" style="display:flex;justify-content:space-between;gap:.5rem"><span>${l.title}</span><span>${kr(l.used)} af ${kr(l.loft)}</span></div><div style="height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin:.3rem 0"><div style="width:${(p*100).toFixed(1)}%;height:100%;background:${col}"></div></div><div style="font-size:.9rem"><b>${l.rem>=0?kr(l.rem)+' tilbage':'Ingen plads tilbage'}</b>${over}</div>${compact?'':`<div class="muted" style="margin-top:.4rem">${esc(l.note)} Regel for ${l.year}${l.src?` · <a href="${esc(l.src)}" target="_blank" rel="noopener">kilde</a>`:''}${l.conf==='usikker'?' · <span class="chip amb">usikkert, tjek kilden</span>':''}</div>`}</div>`}
+  return`<div style="margin-top:.7rem"><div class="muted" style="display:flex;justify-content:space-between;gap:.5rem"><span>${l.title}</span><span>${kr(l.used)} af ${kr(l.loft)}</span></div><div style="height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin:.3rem 0"><div style="width:${(p*100).toFixed(1)}%;height:100%;background:${col}"></div></div><div style="font-size:.9rem"><b>${l.rem>=0?kr(l.rem)+' tilbage':'Ingen plads tilbage'}</b>${over}</div>${compact?'':`<div class="muted" style="margin-top:.4rem">${esc(l.note)} Regel for ${l.year}${l.src?` · <a href="${esc(l.src)}" target="_blank" rel="noopener">kilde</a>`:''}${l.conf==='usikker'?' · <span class="chip amb">usikkert, tjek kilden</span>':''}</div>`}</div>`}
 function renderRules(){
   const el=$('rulesBox');if(!el)return;const rs=Object.values(rules).sort((a,b)=>a.key.localeCompare(b.key));
   const last=rs.reduce((m,r)=>Math.max(m,r.checked_at?Date.parse(r.checked_at):0),0);
@@ -1007,6 +998,64 @@ function renderDetail(){
   $('backBtn').onclick=()=>document.querySelector(`#tabs [data-t="${detail.kind==='acc'?'konti':'vp'}"]`).click()}
 function holdTbl(hs){return hs.length?'<div class="scroll"><table><tr><th>Værdipapir</th><th>Konto</th><th class="n">Antal</th><th class="n">Kurs</th><th class="n">Værdi</th><th class="n">Anskaffelse</th><th class="n">Gevinst</th><th class="n">%</th></tr>'+[...hs].sort((a,b)=>b.value-a.value).map(h=>`<tr data-open="sec:${esc(h.isin)}" style="cursor:pointer"><td>${esc(h.name)}<div class="muted">${esc(h.ticker)}</div></td><td>${esc(accName(h.account_id))}</td><td class="n">${fmt(h.qty,2)}</td><td class="n">${fmt(h.price,2)}</td><td class="n">${kr(h.value)}</td><td class="n">${kr(h.cost)}</td><td class="n ${cls(h.gain)}">${kr(h.gain)}</td><td class="n ${cls(h.gain)}">${h.cost?pct(h.gain/h.cost):'–'}</td></tr>`).join('')+'</table></div>':'<p class="muted">Ingen beholdning.</p>'}
 
+
+/* ---------- Spredningsforslag (regelbaseret, bruger sector_weights, regioner og kontolofter) ---------- */
+const DIV_CAND={
+ core:{isin:'IE00B4L5Y983',navn:'iShares Core MSCI World UCITS ETF (Acc)',tk:'IWDA',hvad:'Global kerne: ca. 1.400 aktier i udviklede lande, ca. 70 % USA, bredt fordelt på alle sektorer'},
+ acwi:{isin:'IE00BK5BQT80',navn:'Vanguard FTSE All-World UCITS ETF (Acc)',tk:'VWCE',hvad:'Global kerne inkl. ca. 10 % emerging markets i én fond'},
+ em:{isin:'IE00BKM4GZ66',navn:'iShares Core MSCI EM IMI UCITS ETF (Acc)',tk:'EIMI',hvad:'Emerging markets (Kina, Indien, Taiwan m.fl.)'},
+ eu:{isin:'IE00B4K48X80',navn:'iShares Core MSCI Europe UCITS ETF (Acc)',tk:'SMEA',hvad:'Bred europæisk eksponering med lav tech-andel og mere finans, sundhed, industri og dagligvarer'},
+ small:{isin:'IE00BF4RFH31',navn:'iShares MSCI World Small Cap UCITS ETF (Acc)',tk:'WSML',hvad:'Små selskaber globalt, som MSCI World stort set ikke dækker'},
+ def:{isin:'IE00B43HR379',navn:'iShares S&P 500 Health Care Sector UCITS ETF (Acc)',tk:'QDVG',hvad:'Defensiv sektor (sundhed) som modvægt til teknologi. Alternativt dagligvarer (IE00B40B8R38, QDVF)'}};
+function divStats(){
+  const hs=compute().holdings,T=hs.reduce((s,h)=>s+h.value,0)||1;
+  const sec={},reg={};let known=0,secT=0,theme=0,single=0,dk=0,unk=0;
+  hs.forEach(h=>{const v=h.value,s=h.sec,r=s.region||'Ukendt';reg[r]=(reg[r]||0)+v;
+    if(r==='Danmark')dk+=v;
+    if(s.kind==='aktie'||!s.kind)single+=v;
+    const w=s.sector_weights,tw=w&&Object.values(w).reduce((a,b)=>a+(+b||0),0);
+    if(tw>0){known+=v;Object.entries(w).forEach(([k,x])=>{sec[k]=(sec[k]||0)+v*(+x)/tw})}
+    else if(s.sector){known+=v;sec[s.sector]=(sec[s.sector]||0)+v;if(s.kind==='etf'||s.kind==='fond')theme+=v}
+    else unk+=v});
+  const core=hs.filter(h=>(h.sec.kind==='etf'||h.sec.kind==='fond')&&h.sec.sector_weights&&(h.sec.region==='Global')).reduce((s,h)=>s+h.value,0);
+  return{T,sec,reg,known,theme,single,dk,unk,core,hs}}
+function renderDiv(){
+  const box=$('divOut');if(!box)return;
+  const st=divStats();if(st.T<=1){box.innerHTML='<p class="muted">Ingen beholdning endnu.</p>';return}
+  const P=(v,base)=>base>0?v/base*100:0,tech=P(st.sec['Teknologi']||0,st.known);
+  const usa=P(st.reg['USA']||0,st.T),eu=P((st.reg['Europa']||0),st.T),em=P((st.reg['Indien']||0)+(st.reg['Emerging markets']||0)+(st.reg['Kina']||0),st.T);
+  const dkP=P(st.dk,st.T),singleP=P(st.single,st.T),themeP=P(st.theme,st.known),coreP=P(st.core,st.T);
+  const asks=accounts.filter(a=>a.account_type==='aktiesparekonto'&&!a.child).map(a=>({a,li:loftInfo(a)})).filter(x=>x.li);
+  const room=asks.reduce((s,x)=>s+Math.max(0,x.li.rem),0);
+  const X=PD('divAmt',Math.round(room/1000)*1000||50000);
+  const why=[],pick=[];
+  if(tech>=30)why.push(['bad',`Teknologi udgør ca. ${fmt(tech,0)} % af den sektorfordelte del af porteføljen`,`Et bredt verdensindeks har ca. 25 % i teknologi, så du er allerede på eller over markedet, og dertil kommer ofte flere tematiske tech-/halvlederfonde, der bevæger sig sammen. Ved et tech-fald rammer det næsten hele porteføljen på én gang.`]);
+  else if(tech>=22)why.push(['warn',`Teknologi udgør ca. ${fmt(tech,0)} % af den sektorfordelte del`,`Det svarer cirka til markedet, men nye køb bør ikke gå til mere tech.`]);
+  if(themeP>=25)why.push(['warn',`Ca. ${fmt(themeP,0)} % ligger i enkeltsektor-/tema-ETF'er og -fonde`,`Tematiske fonde (halvleder, forsvar, energi, tech) er konjunktur- og modefølsomme og dækker få selskaber. De er satellitter, ikke en kerne.`]);
+  if(coreP<25)why.push(['bad',`Kun ca. ${fmt(coreP,0)} % ligger i en bred global kerne`,`Best practice er en bred, billig global kerne (typisk 50-80 %) med satellitter ovenpå. Uden den afhænger afkastet af få temaer og enkeltaktier.`]);
+  if(singleP>=25)why.push(['warn',`Ca. ${fmt(singleP,0)} % ligger i enkeltaktier`,`Heraf Danmark ca. ${fmt(dkP,0)} % af hele porteføljen. Danmark er under 1 % af verdensmarkedet, så en dansk overvægt giver koncentreret firma- og sektorrisiko (fx sundhed via Novo).`]);
+  if(eu<10)why.push(['',`Europa-andelen er kun ca. ${fmt(eu,0)} %`,`Europa er ca. 12-15 % af verdensmarkedet og har en helt anden sektorsammensætning end USA.`]);
+  if(em<3)why.push(['',`Emerging markets er under 3 %`,`Verdensindekset har ingen EM. EM udgør ca. 10 % af det globale marked og giver valuta- og vækstspredning.`]);
+  if(usa>=55)why.push(['warn',`USA udgør ca. ${fmt(usa,0)} % direkte, og mere gennem globale fonde`,`Det er normalt for et verdensindeks, men samlet set er du meget amerikansk og dollarafhængig.`]);
+  // forslag med vægte
+  if(coreP<40)pick.push(['core',50]);
+  if(em<5)pick.push(['em',12]);
+  if(eu<12)pick.push(['eu',15]);
+  if(tech>=25||themeP>=25)pick.push(['def',13]);
+  pick.push(['small',10]);
+  const sw=pick.reduce((s,p)=>s+p[1],0),pk=k=>{const c=DIV_CAND[k],sc=(secs[c.isin]||{}).skattekategori;
+    const ask=sc==='aktiebaseret'?'<span class="chip">På positivlisten</span>':sc==='kapitalindkomst'?'<span class="chip neg">Ikke på positivlisten</span>':'<span class="chip mut">Positivliste ikke tjekket</span>';return{c,ask}};
+  const rows=pick.map(([k,w])=>{const{c,ask}=pk(k);const amt=Math.round(X*w/sw/100)*100;
+    return`<tr><td><b>${esc(c.navn)}</b><div class="muted">${esc(c.tk)} · ${esc(c.isin)}</div><div class="muted">${esc(c.hvad)}</div></td><td class="n">${fmt(w/sw*100,0)} %</td><td class="n">${kr(amt)}</td><td>${ask}<div class="muted"><a href="https://minask.dk/skat-positivliste?q=${encodeURIComponent(c.isin)}" target="_blank" rel="noopener">Tjek minask.dk</a></div></td></tr>`}).join('');
+  const askTxt=asks.length?asks.map(x=>`${esc(x.a.name)}${x.a.owner?' ('+esc(x.a.owner)+')':''}: ${x.li.rem>0?'plads til '+kr(x.li.rem):'loftet er fyldt'}`).join(' · '):'Ingen aktiesparekonto fundet.';
+  box.innerHTML=`<p class="muted">Regelbaseret ud fra dine faktiske beholdninger, sektorfordeling, regioner og kontolofter. Forslagene er research og input til overvejelse, ikke personlig rådgivning.</p>
+  ${why.length?why.map(w=>`<div class="tip ${w[0]}"><div><b>${esc(w[1])}</b>${esc(w[2])}</div></div>`).join(''):'<div class="tip"><div><b>Ingen tydelige skævheder</b>Sektor-, region- og kernefordelingen ser rimelig ud ud fra de data, appen har.</div></div>'}
+  ${st.unk/st.T>.15?`<p class="muted">${fmt(st.unk/st.T*100,0)} % af værdien mangler sektor og er ikke med i sektortallene. Udfyld under «Konti &amp; værdipapirer» for et skarpere billede.</p>`:''}
+  <h3 style="margin:1.2rem 0 .3rem">Foreslået køb</h3>
+  <div class="row"><label class="fld muted"><span>Beløb at placere (kr.)</span><input type="number" step="1000" style="width:8rem!important;min-width:0" id="divAmt" value="${X}"></label><span class="muted">${askTxt}</span></div>
+  <div class="scroll"><table><tr><th>ETF</th><th class="n">Andel</th><th class="n">Beløb</th><th>Aktiesparekonto</th></tr>${rows}</table></div>
+  <div class="tip"><div><b>Sådan bruger du det</b>Læg først og fremmest ETF'er, der står på Skats positivliste, på aktiesparekontoen (${pc(RV('ask_sats'))} % lagerskat og ingen skat ved salg). ETF'er uden for listen bliver kapitalindkomst på en almindelig depot og må slet ikke ligge på aktiesparekonto. Tjek altid ISIN og aktuel positivliste på minask.dk, kurtage og ÅOP, før du handler, og at hver ejer holder sig under sit eget loft. Fordelingen er et udgangspunkt: kernen er hovedposten, mens EM, Europa, småselskaber og sundhed er tilføjelser, der kun medtages, hvis analysen viser et hul.</div></div>`;
+  const inp=$('divAmt');if(inp)inp.onchange=()=>{PS.divAmt=+inp.value||0;savePS();renderDiv()}}
 
 /* ---------- AI-analyse ---------- */
 function aiSummary(){
