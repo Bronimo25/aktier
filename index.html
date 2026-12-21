@@ -1019,9 +1019,8 @@ function divStats(){
     else unk+=v});
   const core=hs.filter(h=>(h.sec.kind==='etf'||h.sec.kind==='fond')&&h.sec.sector_weights&&(h.sec.region==='Global')).reduce((s,h)=>s+h.value,0);
   return{T,sec,reg,known,theme,single,dk,unk,core,hs}}
-function renderDiv(){
-  const box=$('divOut');if(!box)return;
-  const st=divStats();if(st.T<=1){box.innerHTML='<p class="muted">Ingen beholdning endnu.</p>';return}
+function divModel(){
+  const st=divStats();if(st.T<=1)return null;
   const P=(v,base)=>base>0?v/base*100:0,tech=P(st.sec['Teknologi']||0,st.known);
   const usa=P(st.reg['USA']||0,st.T),eu=P((st.reg['Europa']||0),st.T),em=P((st.reg['Indien']||0)+(st.reg['Emerging markets']||0)+(st.reg['Kina']||0),st.T);
   const dkP=P(st.dk,st.T),singleP=P(st.single,st.T),themeP=P(st.theme,st.known),coreP=P(st.core,st.T);
@@ -1043,12 +1042,31 @@ function renderDiv(){
   if(eu<12)pick.push(['eu',15]);
   if(tech>=25||themeP>=25)pick.push(['def',13]);
   pick.push(['small',10]);
+  return{st,why,pick,X,asks,tech,usa,eu,em,dkP,singleP,themeP,coreP}}
+const DIV_ADJ_KEY='aktier.divAdj';
+function getDivAdj(){try{return JSON.parse(localStorage.getItem(DIV_ADJ_KEY)||'null')}catch{return null}}
+/* Anvender AI-justeringer på det regelbaserede udkast. Kun kendte nøgler accepteres, vægte begrænses til 0-80 %. */
+function applyDivAdj(pick,adj){
+  const notes={},out=pick.map(p=>[...p]);let removed=[];
+  if(!adj||!adj.spredning)return{pick:out,notes,removed,comment:'',ts:''};
+  const sp=adj.spredning,ok=k=>typeof k==='string'&&DIV_CAND[k];
+  (sp.fjern||[]).forEach(f=>{if(!ok(f.noegle))return;const i=out.findIndex(p=>p[0]===f.noegle);if(i>=0){out.splice(i,1);removed.push([f.noegle,String(f.begrundelse||'')])}});
+  (sp.justeringer||[]).forEach(j=>{if(!ok(j.noegle))return;const w=Math.max(1,Math.min(80,+j.andel_pct||0));if(!(+j.andel_pct>0))return;
+    const i=out.findIndex(p=>p[0]===j.noegle);if(i>=0)out[i][1]=w;else out.push([j.noegle,w]);notes[j.noegle]=String(j.begrundelse||'')});
+  return{pick:out,notes,removed,comment:String(sp.kommentar||''),ts:adj.ts||''}}
+function renderDiv(){
+  const box=$('divOut');if(!box)return;
+  const M=divModel();if(!M){box.innerHTML='<p class="muted">Ingen beholdning endnu.</p>';return}
+  const{st,why,X,asks}=M;
+  const A=applyDivAdj(M.pick,getDivAdj()),pick=A.pick;
   const sw=pick.reduce((s,p)=>s+p[1],0),pk=k=>{const c=DIV_CAND[k],sc=(secs[c.isin]||{}).skattekategori;
     const ask=sc==='aktiebaseret'?'<span class="chip">På positivlisten</span>':sc==='kapitalindkomst'?'<span class="chip neg">Ikke på positivlisten</span>':'<span class="chip mut">Positivliste ikke tjekket</span>';return{c,ask}};
   const rows=pick.map(([k,w])=>{const{c,ask}=pk(k);const amt=Math.round(X*w/sw/100)*100;
-    return`<tr><td><b>${esc(c.navn)}</b><div class="muted">${esc(c.tk)} · ${esc(c.isin)}</div><div class="muted">${esc(c.hvad)}</div></td><td class="n">${fmt(w/sw*100,0)} %</td><td class="n">${kr(amt)}</td><td>${ask}<div class="muted"><a href="https://minask.dk/skat-positivliste?q=${encodeURIComponent(c.isin)}" target="_blank" rel="noopener">Tjek minask.dk</a></div></td></tr>`}).join('');
+    return`<tr><td><b>${esc(c.navn)}</b><div class="muted">${esc(c.tk)} · ${esc(c.isin)}</div><div class="muted">${esc(c.hvad)}</div>${A.notes[k]?`<div class="muted"><b>AI-analyse:</b> ${esc(A.notes[k])}</div>`:''}</td><td class="n">${fmt(w/sw*100,0)} %</td><td class="n">${kr(amt)}</td><td>${ask}<div class="muted"><a href="https://minask.dk/skat-positivliste?q=${encodeURIComponent(c.isin)}" target="_blank" rel="noopener">Tjek minask.dk</a></div></td></tr>`}).join('');
+  const aiTxt=A.ts?`<div class="tip"><div><b>Justeret af AI-analysen (${esc(A.ts)})</b>${esc(A.comment||'Ingen kommentar.')}${A.removed.length?'<br>Udeladt: '+A.removed.map(r=>esc(DIV_CAND[r[0]].tk)+(r[1]?' ('+esc(r[1])+')':'')).join('; '):''}<br><span class="muted">Fordelingen er justeret ud fra analysen. Kør «Analysér portefølje» igen efter ændringer i beholdningen.</span></div></div>`:'<p class="muted">Tryk «Analysér portefølje» for at lade AI-analysen gennemgå og justere dette udkast ud fra positivliste, ASK-loft og dine beholdninger.</p>';
   const askTxt=asks.length?asks.map(x=>`${esc(x.a.name)}${x.a.owner?' ('+esc(x.a.owner)+')':''}: ${x.li.rem>0?'plads til '+kr(x.li.rem):'loftet er fyldt'}`).join(' · '):'Ingen aktiesparekonto fundet.';
-  box.innerHTML=`<p class="muted">Regelbaseret ud fra dine faktiske beholdninger, sektorfordeling, regioner og kontolofter. Forslagene er research og input til overvejelse, ikke personlig rådgivning.</p>
+  box.innerHTML=`<p class="muted">Regelbaseret udkast ud fra dine faktiske beholdninger, sektorfordeling, regioner og kontolofter. Forslagene er research og input til overvejelse, ikke personlig rådgivning.</p>
+  ${aiTxt}
   ${why.length?why.map(w=>`<div class="tip ${w[0]}"><div><b>${esc(w[1])}</b>${esc(w[2])}</div></div>`).join(''):'<div class="tip"><div><b>Ingen tydelige skævheder</b>Sektor-, region- og kernefordelingen ser rimelig ud ud fra de data, appen har.</div></div>'}
   ${st.unk/st.T>.15?`<p class="muted">${fmt(st.unk/st.T*100,0)} % af værdien mangler sektor og er ikke med i sektortallene. Udfyld under «Konti &amp; værdipapirer» for et skarpere billede.</p>`:''}
   <h3 style="margin:1.2rem 0 .3rem">Foreslået køb</h3>
@@ -1065,7 +1083,17 @@ function aiSummary(){
   const pos=Object.values(m).sort((a,b)=>b.vaerdi-a.vaerdi).slice(0,40).map(o=>({...o,vaerdi:Math.round(o.vaerdi),andel_pct:+(o.vaerdi/total*100).toFixed(1),afkast_pct:o.anskaffelse?+((o.vaerdi/o.anskaffelse-1)*100).toFixed(1):null,anskaffelse:undefined}));
   const types={};hs.forEach(h=>{const t=ACC_TYPES[accType(h.account_id)]||'Ukendt';types[t]=(types[t]||0)+Math.round(h.value)});
   const sum=k=>Object.values(R.acc).reduce((s,a)=>s+(a[k]||0),0);
-  return{regler_brugt:Object.fromEntries(Object.entries(rules).map(([k,r])=>[r.label,{vaerdi:+r.value,enhed:r.unit,aar:r.year,sikkerhed:r.confidence}])),samlet_vaerdi:Math.round(total),antal_papirer:pos.length,positioner:pos,vaerdi_pr_kontotype:types,realiseret_i_alt:Math.round(sum('realized')),udbytter_i_alt:Math.round(sum('div')),gebyrer_og_skat_i_alt:Math.round(sum('fees'))}}
+  return{regler_brugt:Object.fromEntries(Object.entries(rules).map(([k,r])=>[r.label,{vaerdi:+r.value,enhed:r.unit,aar:r.year,sikkerhed:r.confidence}])),samlet_vaerdi:Math.round(total),antal_papirer:pos.length,positioner:pos,vaerdi_pr_kontotype:types,realiseret_i_alt:Math.round(sum('realized')),udbytter_i_alt:Math.round(sum('div')),gebyrer_og_skat_i_alt:Math.round(sum('fees')),spredningsforslag:divSummary()}}
+function divSummary(){
+  try{const M=divModel();if(!M)return null;
+    const pos=k=>{const sc=(secs[DIV_CAND[k].isin]||{}).skattekategori;return sc==='aktiebaseret'?'ja':sc==='kapitalindkomst'?'nej':'ikke tjekket'};
+    const sw=M.pick.reduce((q,p)=>q+p[1],0)||1;
+    return{beloeb_kr:M.X,
+      udkast:M.pick.map(([k,w])=>({noegle:k,navn:DIV_CAND[k].navn,isin:DIV_CAND[k].isin,andel_pct:Math.round(w/sw*100),paa_positivliste:pos(k)})),
+      observationer:M.why.map(w=>w[1]),
+      noegletal_pct:{teknologi:Math.round(M.tech),usa:Math.round(M.usa),europa:Math.round(M.eu),emerging:Math.round(M.em),danmark:Math.round(M.dkP),enkeltaktier:Math.round(M.singleP),tema_etf:Math.round(M.themeP),global_kerne:Math.round(M.coreP)},
+      aktiesparekonti_ledig_plads_kr:M.asks.map(x=>Math.max(0,Math.round(x.li.rem))),
+      tilladte_noegler:Object.entries(DIV_CAND).map(([k,c])=>({noegle:k,navn:c.navn,isin:c.isin,paa_positivliste:pos(k)}))}}catch(e){console.warn(e);return null}}
 function showAI(r,ts){
   const li=a=>(a||[]).map(x=>`<li>${esc(x)}</li>`).join('');
   $('aiOut').innerHTML=`<p>${esc(r.resume||'')}</p><div class="grid2" style="margin:1rem 0"><div><b>Fordeling</b><ul>${li(r.fordeling)}</ul></div><div><b>Risici</b><ul>${li(r.risici)}</ul></div></div>`+
@@ -1082,7 +1110,7 @@ $('aiBtn').onclick=async()=>{
     if(data.error==='no_key')$('aiOut').innerHTML='<div class="tip warn"><div><b>API-nøgle mangler</b>Læg din Anthropic API-nøgle ind som secret <code>AKTIE_ANTHROPIC_API_KEY</code> i Supabase (Edge Functions → Secrets), og prøv igen.</div></div>';
     else if(data.error==='anthropic')$('aiOut').innerHTML=`<div class="tip bad"><div><b>Claude API fejlede (${esc(data.status)})</b>${esc(data.message||'')}</div></div>`;
     else if(data.error)throw new Error(data.error);
-    else{const ts=new Date().toLocaleString('da-DK');showAI(data.result,ts);try{localStorage.setItem('aktier.ai',JSON.stringify({r:data.result,ts}))}catch{}}
+    else{const ts=new Date().toLocaleString('da-DK');showAI(data.result,ts);try{localStorage.setItem('aktier.ai',JSON.stringify({r:data.result,ts}));if(data.result.spredning)localStorage.setItem(DIV_ADJ_KEY,JSON.stringify({spredning:data.result.spredning,ts}))}catch{}renderDiv()}
   }catch(e){$('aiOut').innerHTML=`<div class="tip bad"><div><b>Kunne ikke lave analysen</b>${esc(e.message||e)}</div></div>`}
   b.disabled=false};
 
