@@ -109,8 +109,12 @@ function paperRun(key,M,cfgIn){
   const end=equity[equity.length-1].v;let peak=cfg.capital,dd=0;for(const e of equity){peak=Math.max(peak,e.v);dd=Math.min(dd,e.v/peak-1)}
   // Afkast siden agenterne gik i gang: den del, hvor reglerne ikke kunne kende kurserne på forhånd
   let live=null;if(cfg.live){const b=equity.filter(e=>e.d<cfg.live).pop();if(equity[equity.length-1].d>=cfg.live)live=end/(b?b.v:cfg.capital)-1}
+  // Kun de ventende ordrer, der er plads og penge til ved de seneste kurser. Resten bliver sprunget over ved handlen.
+  let c1=cash,n1=Object.keys(pos).length;const todo=[...pend].sort((a,b)=>(a.side==='sell'?0:1)-(b.side==='sell'?0:1)||(b.rank||0)-(a.rank||0)).filter(o=>{const q=pos[o.isin],cur=S[o.isin].cur;
+    if(o.side==='sell'){if(!q)return false;const all=q.qty*last[o.isin],v=o.value?Math.min(all,o.value):all;c1+=v-paperFee(v,cur,cfg);if(v>=all-1e-6)n1--;return true}
+    if(!q&&!free&&n1>=cfg.maxHoldings)return false;const v=Math.min(o.value||end*cfg.maxPct/100,paperMax(c1,cur,cfg));if(v<Math.min(500,(o.value||500)*.5))return false;c1-=v+paperFee(v,cur,cfg);if(!q)n1++;return true});
   const closed=trades.filter(t=>t.side==='sell');
-  return{ok:true,cfg,start,equity,trades,cash,pending:pend,positions:Object.entries(pos).map(([isin,q])=>({isin,value:q.qty*last[isin],gain:q.qty*last[isin]-q.cost,since:q.since})).sort((a,b)=>b.value-a.value),
+  return{ok:true,cfg,start,equity,trades,cash,pending:todo,positions:Object.entries(pos).map(([isin,q])=>({isin,value:q.qty*last[isin],gain:q.qty*last[isin]-q.cost,since:q.since})).sort((a,b)=>b.value-a.value),
     stats:{end,ret:end/cfg.capital-1,live,maxDD:dd,trades:trades.length,winRate:closed.length?closed.filter(t=>t.pnl>0).length/closed.length:null,fees}}}
 
 /* ---------- Risiko-vagt: ser på de rigtige beholdninger, kun råd ---------- */

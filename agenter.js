@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=(n,d=0)=>n==null||isNaN(n)?'–':Number(n).toLocaleString('da-DK',{minimumFractionDigits:d,maximumFractionDigits:d});
 const kr=n=>fmt(n)+' kr.',pct=n=>n==null||!isFinite(n)?'–':fmt(n*100,1)+' %',cls=n=>n>0?'pos':n<0?'neg':'';
-const BENCH='IE00B4L5Y983',TABS={paper:'Papirhandel',advice:'Råd',live:'Live-view',rules:'Regler & grænser'};
+const BENCH='IE00B4L5Y983',TABS={paper:'Papirhandel',trades:'Handler',advice:'Råd',live:'Live-view',rules:'Regler & grænser'};
 // accounts, secs, txs, hist og rules kommer fra calc.js
 let PS={},booted=false,userId=null,chart=null,ohlc={},universe=[],ai=null,names={},results=null,picked=null,ready=false;
 const PD=(k,d)=>PS[k]!=null&&PS[k]!==''?+PS[k]:d;
@@ -15,7 +15,7 @@ let tab='paper';
 $('mtabs').innerHTML=Object.entries(TABS).map(([k,v])=>`<button data-t="${k}">${esc(v)}</button>`).join('')+'<a href="index.html">← Portefølje</a>';
 function show(t){tab=t;document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='p-'+t));
   document.querySelectorAll('#tabs button,#mtabs button').forEach(b=>b.classList.toggle('active',b.dataset.t===t));$('crumb').textContent=TABS[t];
-  if(ready)({paper:renderPaper,advice:renderAdvice,rules:renderRules}[t]||(()=>{}))()}
+  if(ready)({paper:renderPaper,trades:renderTrades,advice:renderAdvice,rules:renderRules}[t]||(()=>{}))()}
 const route=()=>{const t=location.hash.slice(1);show(TABS[t]?t:'paper')};
 window.addEventListener('hashchange',route);
 window.addEventListener('bronimo:theme',()=>{if(ready&&tab==='paper')renderPaper()});
@@ -131,6 +131,25 @@ function renderAi(){
   h+='<h3>Dagbog</h3>'+(T.slice(0,30).map(l=>`<p><b>${dk(l.d)}</b><br>${l.fejl?`<span class="muted">Ingen beslutning den dag: ${esc(l.fejl)}</span>`:esc(l.syn)}${(l.ordrer||[]).length?`<br><span class="muted">Bestilte: ${l.ordrer.map(o=>(o.side==='koeb'?'køb ':'salg ')+esc(nam(o.symbol))).join(', ')}</span>`:l.fejl?'':'<br><span class="muted">Ingen nye ordrer.</span>'}</p>`).join('')||'<p class="muted">Første analyse er på vej.</p>');
   if(r.trades.length)h+=`<h3>Handler og begrundelser</h3><div class="scroll"><table><tr><th>Dato</th><th>Handel</th><th>Værdipapir</th><th class="n">Beløb</th><th class="n">Resultat</th><th>Begrundelse</th></tr>${r.trades.slice(-100).reverse().map(t=>`<tr><td style="white-space:nowrap">${dk(t.d)}</td><td>${t.side==='koeb'?'Køb':'Salg'}</td><td>${esc(nam(t.symbol))}</td><td class="n">${kr(t.value*f)}</td><td class="n ${cls(t.pnl)}">${t.pnl==null?'':kr(t.pnl*f)}</td><td>${esc(t.reason)}</td></tr>`).join('')}</table></div>`;
   $('pDetail').innerHTML=h+`<p class="muted">Forbrug på Anthropic-nøglen denne måned: ca. ${fmt(cost,2)} dollar.</p>`}
+
+/* ---------- Alle agenters handler samlet ---------- */
+function allTrades(){
+  if(!results)runAll();const out=[],next=[],R=results.R;
+  for(const k in PAPER_AGENTS)if(R[k].ok){R[k].trades.forEach(t=>out.push({...t,k}));R[k].pending.forEach(o=>next.push({...o,k}))}
+  if(R.ai){const f=R.ai.scale,side=s=>s==='koeb'?'buy':'sell';
+    R.ai.trades.forEach(t=>out.push({...t,k:'ai',isin:t.symbol,side:side(t.side),value:t.value*f,fee:t.fee*f,pnl:t.pnl==null?null:t.pnl*f}));
+    (ai.state.pend||[]).forEach(o=>next.push({k:'ai',isin:o.symbol,side:side(o.side),reason:o.reason}))}
+  return{out:out.sort((a,b)=>a.d<b.d?1:a.d>b.d?-1:0),next}}
+function renderTrades(){
+  const{out,next}=allTrades(),live=paperCfg(PS.paper).live,sel=$('tAgent'),was=sel.value,all=$('tPer').value==='all',B=s=>s==='buy'?'Køb':'Salg',go=k=>`<button type="button" class="link" data-go="${k}">${esc(AG[k].name)}</button>`;
+  sel.innerHTML='<option value="">Alle</option>'+Object.keys(AG).filter(k=>k!=='ai'||ai).map(k=>`<option value="${k}">${esc(AG[k].name)}</option>`).join('');sel.value=was;
+  const since=out.filter(t=>t.d>=live),L=(all?out:since).filter(t=>!sel.value||t.k===sel.value),done=since.filter(t=>t.pnl!=null),sum=done.reduce((s,t)=>s+t.pnl,0);
+  const card=(l,v,k,s)=>`<div class="card"><div class="l">${l}</div><div class="v ${k}">${v}</div><div class="muted">${s}</div></div>`;
+  $('tKpis').innerHTML=card('Handler',since.length,'','siden '+dk(live))+card('Bestilt',next.length,'','til næste handelsdag')+card('Resultat af salg',done.length?kr(sum):'–',cls(done.length?sum:0),done.length?`${done.filter(t=>t.pnl>0).length} af ${done.length} med gevinst`:'Ingen salg endnu')+card('Omkostninger',kr(since.reduce((s,t)=>s+t.fee,0)),'','kurtage, valuta og spread');
+  $('tNext').innerHTML=next.length?`<table><tr><th>Agent</th><th>Handel</th><th>Værdipapir</th><th>Begrundelse</th></tr>${next.map(o=>`<tr><td>${go(o.k)}</td><td>${B(o.side)}</td><td>${esc(nam(o.isin))}</td><td>${esc(o.reason)}</td></tr>`).join('')}</table><p class="muted">Beløb og antal afhænger af kursen, når der handles.</p>`:'<p class="muted">Ingen agenter har bestilt noget lige nu.</p>';
+  $('tList').innerHTML=L.length?`<table><tr><th>Dato</th><th>Agent</th><th>Handel</th><th>Værdipapir</th><th class="n">Beløb</th><th class="n">Resultat</th><th>Begrundelse</th></tr>${L.slice(0,200).map(t=>`<tr><td style="white-space:nowrap">${dk(t.d)}</td><td>${go(t.k)}</td><td>${B(t.side)}</td><td>${esc(nam(t.isin))}</td><td class="n">${kr(t.value)}</td><td class="n ${cls(t.pnl)}">${t.pnl==null?'':kr(t.pnl)}</td><td>${esc(t.reason)}</td></tr>`).join('')}</table>${L.length>200?`<p class="muted">Viser de seneste 200 af ${L.length}.</p>`:''}`:`<p class="muted">Ingen handler${all?'':' siden live-start endnu. Vælg «Også afprøvningen før» for at se, hvad reglerne ville have gjort det seneste år'}.</p>`}
+$('tAgent').onchange=$('tPer').onchange=renderTrades;
+$('p-trades').onclick=e=>{const b=e.target.closest('[data-go]');if(b){picked=b.dataset.go;location.hash='paper'}};
 
 /* ---------- Råd om de rigtige beholdninger ---------- */
 function renderAdvice(){

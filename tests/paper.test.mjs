@@ -100,3 +100,9 @@ test('kurtage: minimum, spread og valutaveksling', () => {
   for (const cash of [500, 20000, 1e6]) { const v = f('paperMax')(cash, 'USD', k); assert.ok(Math.abs(v + fee(v, 'USD', k) - cash) < 0.01); }
   assert.deepEqual(['NOVO-B.CO', 'AAPL', 'SAP.DE', 'X.ZZ'].map((s) => f('paperCurOf')(s)), ['DKK', 'USD', 'EUR', '?']);
 });
+test('bestilte handler viser kun dem, der er plads og penge til', () => {
+  const ids = Array.from({ length: 15 }, (_, i) => 'S' + i), hist = Object.fromEntries(ids.map((k, i) => [k, ser((n) => 100 + n * (0.1 + i / 100))]));
+  const r = run('trend', hist, { start: day(419), maxHoldings: 4 }, { kinds: Object.fromEntries(ids.map((k) => [k, 'aktie'])) });
+  assert.equal(r.trades.length, 0);
+  assert.equal(r.pending.length, 4);
+});
