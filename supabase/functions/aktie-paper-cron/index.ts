@@ -15,6 +15,21 @@ async function daily(symbol: string): Promise<{ currency: string; bars: Bar[]; d
   const divs = Object.values(x.events?.dividends || {}).map((e: any) => ({ d: day(e.date), v: +e.amount })).filter((e) => e.v > 0).sort((a, b) => (a.d < b.d ? -1 : 1));
   return { currency: x.meta.currency, bars, divs };
 }
+// Næste regnskab pr. aktie. Yahoo kræver en cookie og en kode til dette opslag; begge gives til enhver besøgende.
+async function earnings(symbols: string[]): Promise<Record<string, { d: string; est: boolean }>> {
+  const H = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' }, out: Record<string, { d: string; est: boolean }> = {};
+  const c = await fetch('https://fc.yahoo.com/', { headers: H }), cookie = c.headers.getSetCookie().map((x) => x.split(';')[0]).join('; '); await c.body?.cancel();
+  const k = await fetch('https://query1.finance.yahoo.com/v1/test/getcrumb', { headers: { ...H, Cookie: cookie } }), crumb = await k.text();
+  if (!k.ok || !crumb || crumb.length > 40) throw new Error('ingen adgang, HTTP ' + k.status);
+  const r = await fetch(`https://query1.finance.yahoo.com/v7/finance/quote?symbols=${symbols.map(encodeURIComponent).join(',')}&crumb=${encodeURIComponent(crumb)}`, { headers: { ...H, Cookie: cookie } });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const today = new Date().toISOString().slice(0, 10);
+  for (const q of (await r.json())?.quoteResponse?.result || []) {
+    const d = [q.earningsTimestampStart, q.earningsTimestamp].filter((t) => t > 0).map((t) => new Date(t * 1000).toISOString().slice(0, 10)).filter((x) => x >= today).sort()[0];
+    if (d) out[q.symbol] = { d, est: !!q.isEarningsDateEstimate };
+  }
+  return out;
+}
 const unit = (c: string): [number, string] => (c === 'GBp' || c === 'GBX' ? [0.01, 'GBP'] : [1, c]);
 
 Deno.serve(async (req) => {
@@ -48,7 +63,13 @@ Deno.serve(async (req) => {
         } catch (e) { fail.push(`${symbol}: ${String((e as Error).message || e)}`); }
       }));
     }
-    return json({ ok, failed: fail.length, fail });
+    // Fejler kalenderen, bliver de gamle datoer stående, og kurserne er stadig gemt
+    let regnskab = 0;
+    try {
+      const E = await earnings(list);
+      for (const s in E) { const { error: e } = await sb.from('aktie_paper_universe').update({ regnskab: E[s] }).eq('symbol', s); if (e) throw e; regnskab++; }
+    } catch (e) { fail.push('regnskabskalender: ' + String((e as Error).message || e)); }
+    return json({ ok, regnskab, failed: fail.length, fail });
   } catch (e) {
     return json({ error: String((e as Error).message || e) }, 500);
   }

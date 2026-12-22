@@ -1,7 +1,7 @@
 // AI-agentens regnskab og grænser, med opdigtede kurser. Kør: cd tests && node --test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { accept, advance, critique, equity, fee, fresh, learn, market, table, usd } from '../supabase/functions/aktie-ai-agent/engine.js';
+import { accept, advance, critique, equity, fee, fresh, learn, market, table, usd, trace, brake } from '../supabase/functions/aktie-ai-agent/engine.js';
 
 const day = (n) => new Date(Date.UTC(2026, 0, 5 + Math.floor(n / 5) * 7 + (n % 5))).toISOString().slice(0, 10);
 const bars = (g, n = 300) => Array.from({ length: n }, (_, i) => [day(i), g(i), g(i), g(i), g(i)]);
@@ -44,7 +44,9 @@ test('dagens kurs er ikke med, tabel og pris', () => {
   assert.equal(m.days.at(-1), day(298));
   assert.equal(table(m.M).split('\n').length, 3);
   assert.equal(fee(1000, 'A.CO'), 29.5);
-  assert.ok(Math.abs(usd({ input_tokens: 1e5, output_tokens: 1e4, server_tool_use: { web_search_requests: 5 } }) - 0.2) < 1e-9);
+  assert.ok(Math.abs(usd({ input_tokens: 1e5, output_tokens: 1e4, server_tool_use: { web_search_requests: 5 } }, 'claude-sonnet-5-6') - 0.2) < 1e-9);
+  assert.ok(Math.abs(usd({ input_tokens: 1e5, output_tokens: 1e4 }, 'claude-opus-5-6') - 0.3) < 1e-9);
+  assert.ok(Math.abs(usd({ input_tokens: 2e5, output_tokens: 1e4 }, 'claude-haiku-5-5') - 0.0625) < 1e-9);
 });
 test('udbytte og erfaring: resultatet tæller udbytte med, og kun lukkede positioner kan give en erfaring', () => {
   const R = rows(); R[0].divs = [[day(292), 9], [day(294), 2]];
@@ -61,4 +63,26 @@ test('udbytte og erfaring: resultatet tæller udbytte med, og kun lukkede positi
 test('kritik: kun foreslåede aktier, kendt alvor og rigtige links', () => {
   const k = critique({ samlet: 'x', punkter: [{ symbol: 'GME', imod: 'nej', alvor: 'hoej' }, { symbol: 'A.CO', imod: 'dyr', alvor: 'vild', kilder: ['javascript:1', 'https://a.dk/b'] }] }, [{ symbol: 'A.CO' }, { symbol: 'B' }]);
   assert.deepEqual(k, { samlet: 'x', punkter: [{ symbol: 'A.CO', imod: 'dyr', alvor: 'mellem', src: ['https://a.dk/b'] }] });
+});
+
+test('spor: søgninger, læste sider, svar og forbrug', () => {
+  const r = trace('udkast', { model: 'm', stop_reason: 'tool_use', usage: { input_tokens: 10, output_tokens: 2, server_tool_use: { web_search_requests: 1 } }, content: [
+    { type: 'server_tool_use', name: 'web_search', input: { query: 'novo' } }, { type: 'web_search_tool_result', content: [{ type: 'web_search_result', url: 'https://a.dk', title: 'A', encrypted_content: 'x' }] },
+    { type: 'tool_use', name: 'aflever', input: { ordrer: [] } }] }, 'aflever', 'nu', 'claude-sonnet-5-6');
+  assert.deepEqual(r.soegt, ['novo']); assert.deepEqual(r.laest, [{ url: 'https://a.dk', titel: 'A' }]); assert.deepEqual(r.svar, { ordrer: [] });
+  assert.equal(r.forbrug.ind, 10); assert.equal(r.forbrug.soegninger, 1);
+});
+
+test('nødbremse og størrelse efter udsving', () => {
+  const wild = (i) => 100 * (i % 2 ? 1.04 : 1), m = market([{ ...rows(wild)[0], regnskab: { d: day(305), est: true } }, rows()[1]], day(300)), s = fresh(day(290));
+  assert.equal(m.M.B.cap, 10); assert.ok(m.M['A.CO'].cap >= 3 && m.M['A.CO'].cap < 5);
+  assert.equal(accept(s, m.M, [want()], day(300)).orders[0].andel, m.M['A.CO'].cap);
+  assert.ok(table(m.M).includes(day(305) + ' (skøn)'));
+  const hit = { ...s, brake: { left: 5, why: 'x' }, pend: [{ symbol: 'B', side: 'koeb', andel: 10, from: day(291) }] };
+  assert.equal(accept(hit, m.M, [want()], day(300)).rejected[0].why, 'nødbremsen er slået til'); assert.deepEqual(accept(hit, m.M, [], day(300)).pend, []);
+  assert.deepEqual(advance(hit, { ...m, days: [day(291)] }).state.pos, {});
+  assert.equal(brake([100, 95], null).left, 5); assert.equal(brake([100, 100], { left: 1 }), null);
+  // Et stort fald i en aktie, agenten ejer, slår bremsen til
+  const c = market(rows((i) => (i < 295 ? 100 : 40)), day(300)), h = { ...fresh(day(293)), cash: 90000, pos: { 'A.CO': { qty: 100, cost: 10000, since: day(200), mark: 100, md: day(293) } } };
+  assert.ok(advance(h, c).state.brake);
 });
