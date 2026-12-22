@@ -6,9 +6,9 @@ const fmt=(n,d=0)=>n==null||isNaN(n)?'–':Number(n).toLocaleString('da-DK',{min
 const kr=n=>fmt(n)+' kr.',pct=n=>n==null||!isFinite(n)?'–':fmt(n*100,1)+' %',cls=n=>n>0?'pos':n<0?'neg':'';
 const BENCH='IE00B4L5Y983',TABS={paper:'Papirhandel',advice:'Råd',live:'Live-view',rules:'Regler & grænser'};
 // accounts, secs, txs, hist og rules kommer fra calc.js
-let PS={},booted=false,userId=null,chart=null,ohlc={},results=null,picked=null,ready=false;
+let PS={},booted=false,userId=null,chart=null,ohlc={},universe=[],names={},results=null,picked=null,ready=false;
 const PD=(k,d)=>PS[k]!=null&&PS[k]!==''?+PS[k]:d;
-const nam=i=>{const s=secs[i]||{};return s.display_name||s.name||i};
+const nam=i=>{if(names[i])return names[i];const s=secs[i]||{};return s.display_name||s.name||i};
 const cv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
 let tab='paper';
@@ -38,15 +38,17 @@ async function loadHist(){
 async function loadOhlc(){const o={};let from=0;
   try{for(;;){const{data,error}=await sb.from('aktie_price_history').select('isin,price_date,open,high,low').not('open','is',null).order('isin').order('price_date').range(from,from+999);if(error)throw error;
     data.forEach(r=>{(o[r.isin]=o[r.isin]||{})[r.price_date]=[+r.open,+r.high,+r.low]});if(data.length<1000)break;from+=1000}}catch(e){console.warn('ohlc',e);return{}}return o}
+/* Aktielisten til papirhandel (C25 og store udenlandske), adskilt fra porteføljen */
+async function loadUniverse(){const{data,error}=await sb.from('aktie_paper_universe').select('symbol,name,bars').order('symbol');if(error){console.warn('aktieliste',error);return[]}return data}
 async function saveState(k){const{error}=await sb.from('aktie_state').upsert({key:k,value:PS[k]===undefined?null:PS[k],updated_at:new Date().toISOString()});
   BronimoSheet.toast(error?'Kunne ikke gemme: '+error.message:'Gemt',4000)}
 
 async function boot(){
   try{
-    const[a,s,t,r,st,h,o]=await Promise.all([fetchAll('aktie_accounts','*','created_at'),fetchAll('aktie_securities','*','isin'),fetchAll('aktie_transactions','*','booking_date,nordnet_id'),fetchAll('aktie_rules','*','key'),
-      sb.from('aktie_state').select('key,value').then(r=>{if(r.error)throw r.error;return r.data}),loadHist(),loadOhlc()]);
+    const[a,s,t,r,st,h,o,un]=await Promise.all([fetchAll('aktie_accounts','*','created_at'),fetchAll('aktie_securities','*','isin'),fetchAll('aktie_transactions','*','booking_date,nordnet_id'),fetchAll('aktie_rules','*','key'),
+      sb.from('aktie_state').select('key,value').then(r=>{if(r.error)throw r.error;return r.data}),loadHist(),loadOhlc(),loadUniverse()]);
     accounts=a;secs=Object.fromEntries(s.map(x=>[x.isin,x]));txs=t;rules=groupRules(r);PS=Object.fromEntries(st.map(r=>[r.key,r.value]));
-    hist={};h.forEach(r=>(hist[r[0]]=hist[r[0]]||[]).push({d:r[1],p:+r[2]}));ohlc=o;clearCalc();ready=true;
+    hist={};h.forEach(r=>(hist[r[0]]=hist[r[0]]||[]).push({d:r[1],p:+r[2]}));ohlc=o;universe=un;clearCalc();ready=true;
     // Første gang: et år tilbage som afprøvning, og live-start fra i dag
     if(!PS.paper){PS.paper=freshPaper();saveState('paper')}
   }catch(e){console.error(e);$('status').textContent='Kunne ikke hente data: '+(e.message||e)}
@@ -60,8 +62,8 @@ $('pSave').onclick=()=>{const o={live:today()};for(const i in PF)o[PF[i]]=PF[i]=
 $('pReset').onclick=()=>{PS.paper=freshPaper();results=null;saveState('paper');renderPaper()};
 const dk=d=>d?new Date(d+'T12:00:00').toLocaleDateString('da-DK',{day:'numeric',month:'short',year:'numeric'}):'–';
 function runAll(){
-  const col=k=>Object.fromEntries(Object.values(secs).map(s=>[s.isin,s[k]]));
-  const M=paperMarket(hist,ohlc,col('kind'),today(),col('symbol')),R={};for(const k in PAPER_AGENTS)R[k]=paperRun(k,M,PS.paper);
+  const U=paperUniverse(Object.values(secs),hist,ohlc,universe);names=U.names;
+  const M=paperMarket(U.hist,U.ohlc,U.kinds,today(),U.symbols),R={};for(const k in PAPER_AGENTS)R[k]=paperRun(k,M,PS.paper);
   const ref=Object.values(R).find(r=>r.ok),b=M.S[BENCH];let bench=[],bRet=null,bLive=null;
   if(ref&&b){let k=-1,b0=null,bl=null;bench=ref.equity.map(e=>{while(k+1<b.d.length&&b.d[k+1]<=e.d)k++;if(k<0)return null;if(b0==null)b0=b.p[k];if(ref.cfg.live&&e.d<ref.cfg.live)bl=b.p[k];return ref.cfg.capital*b.p[k]/b0});
     const p=b.p[k];if(b0){bRet=p/b0-1;if(ref.cfg.live&&ref.equity[ref.equity.length-1].d>=ref.cfg.live)bLive=p/(bl||b0)-1}}
@@ -82,7 +84,7 @@ function renderPaper(){
       return`<tr data-a="${k}" class="${k===picked?'on':''}">${n}${r.ok?`<td class="n ${cls(s.ret)}">${pct(s.ret)}</td><td class="n ${cls(s.live)}">${li(s.live)}</td><td class="n">${pct(s.maxDD)}</td><td class="n">${s.trades}</td><td class="n">${s.winRate==null?'–':fmt(s.winRate*100)+' %'}</td><td class="n">${kr(s.fees)}</td>`:`<td colspan="6" class="muted">${esc(r.why)}</td>`}</tr>`}).join('')
     +(bRet==null?'':`<tr><td class="muted">Verdensindeks (IWDA)</td><td class="n ${cls(bRet)}">${pct(bRet)}</td><td class="n ${cls(bLive)}">${li(bLive)}</td><td colspan="4"></td></tr>`)+'</table>';
   drawChart();renderPicked();
-  $('pNote').innerHTML=`<b>Tiden før ${dk(c.live)} er en afprøvning på gamle kurser.</b> Den ser for god ud, fordi agenterne kun kan vælge mellem papirer, I selv har ejet. «Siden live-start» er den ærlige måling, for der kendte ingen kurserne på forhånd. Den skal bruge flere måneder, før den siger noget.<br><br>
+  $('pNote').innerHTML=`<b>Tiden før ${dk(c.live)} er en afprøvning på gamle kurser.</b> Den ser for god ud, fordi agenterne vælger mellem jeres egne papirer og selskaber, vi i dag ved er blevet store. «Siden live-start» er den ærlige måling, for der kendte ingen kurserne på forhånd. Den skal bruge flere måneder, før den siger noget.<br><br>
     Agenterne følger faste regler uden AI. De ser dagens lukkekurs og handler til den næste. Kurtage, minimumskurtage, valutaveksling og et skønnet spread er trukket fra. Udbytte og skat er ikke med. Reglerne regnes igennem, når siden åbnes, så ingen dage bliver sprunget over. Det er ikke investeringsrådgivning.`}
 $('pAgents').onclick=e=>{const t=e.target.closest('tr[data-a]');if(t){picked=t.dataset.a;renderPaper()}};
 function drawChart(){

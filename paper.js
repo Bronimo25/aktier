@@ -8,7 +8,7 @@ const PAPER_AGENTS={
   trend:{name:'Trend-agent',text:'Køber papirer, der ligger over deres 200-dages gennemsnit, og sælger, når de falder under det. En margin på 1 % holder antallet af handler nede.'},
   dip:{name:'Dip-køber',text:'Køber enkeltaktier, der er faldet mindst 7 % på 5 dage, men stadig ligger over 200-dages gennemsnit. Sælger ved +10 %, −8 % eller efter 60 handelsdage. Appen har ingen regnskabstal, så «kvalitet» betyder her kun langsigtet optrend.'},
   momentum:{name:'Momentum-agent',text:'Rangerer hver måned alle papirer efter gennemsnittet af 3, 6 og 12 måneders afkast og holder de 5 stærkeste med positivt afkast.'},
-  rebalancering:{name:'Rebalancerings-agent',text:'Fordeler op til 40 % ligeligt på aktierne, højst 10 % i hver, og resten i verdensindekset (IWDA). Tjekker hver måned og handler, når en andel er over 5 procentpoint eller en fjerdedel ved siden af målet.'},
+  rebalancering:{name:'Rebalancerings-agent',text:'Fordeler op til 40 % ligeligt på 10 aktier, højst 10 % i hver, og resten i verdensindekset (IWDA). Vælger ved start de 10 aktier, der har svinget mindst det seneste år. Tjekker hver måned og handler, når en andel er over 5 procentpoint eller en fjerdedel ved siden af målet.'},
   maaned:{name:'Månedsspar-agent',text:'Køber verdensindekset (IWDA) for en tolvtedel af startkapitalen hver måned, til pengene er brugt. Den sælger aldrig og er målestok for de aktive agenter.'}};
 function paperCfg(s){const n=(v,d,lo,hi)=>{const x=+v;return v!=null&&v!==''&&isFinite(x)&&x>=lo&&x<=hi?x:d},D=PAPER_DEFAULTS,o=s||{},day=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')?v:null;
   return{capital:n(o.capital,D.capital,1000,1e8),start:day(o.start),live:day(o.live),fee:n(o.fee,D.fee,0,5),minFee:n(o.minFee,D.minFee,0,500),fx:n(o.fx,D.fx,0,5),spread:n(o.spread,D.spread,0,5),maxPct:n(o.maxPct,D.maxPct,1,100),maxHoldings:Math.round(n(o.maxHoldings,D.maxHoldings,1,50))}}
@@ -48,6 +48,13 @@ function paperMarket(hist,ohlc,kinds,before,symbols){
     const p=h.map(x=>x.p),q=(ohlc||{})[i]||{},pick=j=>h.map(x=>q[x.d]&&q[x.d][j]>0?+q[x.d][j]:null),o=pick(0);candles+=o.filter(x=>x!=null).length;
     S[i]={d:h.map(x=>x.d),p,o,h:pick(1),l:pick(2),at:Object.fromEntries(h.map((x,k)=>[x.d,k])),a200:paperSma(p,200),rsi:paperRsi(p),kind:(kinds||{})[i]||null,cur:paperCurOf((symbols||{})[i])}}
   const ids=Object.keys(S);return{S,ids,own:ids.filter(i=>i!==PAPER_BENCH),dates:[...new Set(ids.flatMap(i=>S[i].d))].sort(),candles}}
+/* Aktielisten til papirhandel lægges oven i egne papirer. Fonde udelades, fordi deres kurser er ustabile hos kursudbyderen. */
+function paperUniverse(own,ownHist,ownOhlc,list){
+  const hist={},ohlc={...ownOhlc},kinds={},symbols={},names={},have=new Set();
+  for(const s of own){if(s.kind==='fond'||!ownHist[s.isin])continue;hist[s.isin]=ownHist[s.isin];kinds[s.isin]=s.kind;symbols[s.isin]=s.symbol}
+  for(const u of list){if(!(u.bars||[]).length)continue;const mine=own.find(s=>s.symbol===u.symbol);if(mine)delete hist[mine.isin];
+    hist[u.symbol]=u.bars.map(b=>({d:b[0],p:b[4]}));ohlc[u.symbol]=Object.fromEntries(u.bars.filter(b=>b[1]!=null).map(b=>[b[0],[b[1],b[2],b[3]]]));kinds[u.symbol]='aktie';symbols[u.symbol]=u.symbol;names[u.symbol]=u.name}
+  return{hist,ohlc,kinds,symbols,names}}
 const paperPc=(v,d=1)=>(v>0?'+':'')+v.toFixed(d).replace('.',',').replace('-','−')+' %';
 /* Hver agent får dagens situation og svarer med ordrer til næste handelsdag */
 const PAPER_RULES={
@@ -71,7 +78,7 @@ const PAPER_RULES={
     for(const i in x.pos)if(!top.some(t=>t[0]===i))out.push({isin:i,side:'sell',reason:'Ikke længere blandt de 5 stærkeste'});
     top.forEach(([i,sc],n)=>{if(!x.pos[i])out.push({isin:i,side:'buy',rank:sc,value:x.eq/5,reason:`Nr. ${n+1} i styrke: ${paperPc(sc)} i snit over 3, 6 og 12 måneder`})});return out},
   rebalancering(x){if(!x.newMonth)return[];
-    if(!x.mem.target){const st=x.stocks.filter(i=>x.k(i)!=null);x.mem.target={[PAPER_BENCH]:1};const w=Math.min(.1,.4/st.length);st.forEach(i=>{x.mem.target[i]=w;x.mem.target[PAPER_BENCH]-=w})}
+    if(!x.mem.target){const vol=i=>{const s=x.S[i],k=x.k(i);let v=0;for(let j=k-251;j<=k;j++)v+=Math.log(s.p[j]/s.p[j-1])**2;return v},st=x.stocks.filter(i=>x.k(i)>=252).map(i=>[i,vol(i)]).sort((a,b)=>a[1]-b[1]).slice(0,10).map(a=>a[0]);x.mem.target={[PAPER_BENCH]:1};const w=Math.min(.1,.4/st.length);st.forEach(i=>{x.mem.target[i]=w;x.mem.target[PAPER_BENCH]-=w})}
     const out=[];for(const i in x.mem.target){const t=x.mem.target[i],w=(x.pos[i]?x.pos[i].qty*x.last[i]:0)/x.eq,df=w-t;if(x.k(i)==null)continue;
       if(!x.pos[i]||(Math.abs(df)>.05||Math.abs(df)>t*.25)&&Math.abs(df)*x.eq>=500)out.push({isin:i,side:df>0?'sell':'buy',rank:t,value:Math.abs(df)*x.eq,reason:x.pos[i]?`Andel ${paperPc(w*100).replace('+','')} mod mål ${paperPc(t*100).replace('+','')}`:`Køb til målandel ${paperPc(t*100).replace('+','')}`})}return out},
   maaned(x){return x.newMonth&&x.cash>=500?[{isin:PAPER_BENCH,side:'buy',value:x.cfg.capital/12,reason:'Fast månedskøb'}]:[]}};

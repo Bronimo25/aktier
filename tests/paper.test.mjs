@@ -67,6 +67,12 @@ test('månedlige kurser og dagens ufærdige kurs bruges ikke', () => {
   assert.equal(m.S.A.d[0], day(0));
   assert.equal(m.S.A.d.at(-1), day(418));
 });
+test('aktielisten erstatter samme aktie i porteføljen, og fonde udelades', () => {
+  const own = [{ isin: 'DK1', symbol: 'X.CO', kind: 'aktie' }, { isin: 'F', symbol: '0P.CO', kind: 'fond' }, { isin: 'E', symbol: 'E.AS', kind: 'etf' }], h = { DK1: ser(() => 1), F: ser(() => 1), E: ser(() => 1) };
+  const u = plain(f('paperUniverse')(own, h, {}, [{ symbol: 'X.CO', name: 'X', bars: [['2025-01-06', 1, 3, 1, 2]] }, { symbol: 'Y', name: 'Y', bars: null }]));
+  assert.deepEqual(Object.keys(u.hist).sort(), ['E', 'X.CO']);
+  assert.deepEqual(u.ohlc['X.CO']['2025-01-06'], [1, 3, 1]);
+});
 test('weekendpunkter og næsten værdiløse papirer sorteres fra', () => {
   const m = f('paperMarket')({ A: [...ser(() => 100), { d: '2025-02-01', p: 100 }], C: ser(() => 0.0001) }, null, {});
   assert.deepEqual(plain(m.ids), ['A']);
