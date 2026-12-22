@@ -1,0 +1,90 @@
+// Papirhandel i paper.js, med opdigtede kurser. Kør: cd tests && node --test
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+
+const c = vm.createContext({});
+vm.runInContext(readFileSync(new URL('../paper.js', import.meta.url), 'utf8'), c);
+const f = (name) => vm.runInContext(name, c);
+const plain = (x) => JSON.parse(JSON.stringify(x));
+const B = 'IE00B4L5Y983';
+const day = (n) => new Date(Date.UTC(2025, 0, 1 + n)).toISOString().slice(0, 10);
+const ser = (g, n = 420) => Array.from({ length: n }, (_, i) => ({ d: day(i), p: g(i) }));
+const run = (key, hist, cfg, x = {}) => plain(f('paperRun')(key, f('paperMarket')(hist, x.ohlc, x.kinds || { A: 'aktie', C: 'aktie' }, x.before), { start: day(260), fee: 0.1, minFee: 0, spread: 0, ...cfg }));
+const dipSer = ser((i) => (i < 300 ? 100 + i * 0.5 : i < 305 ? 250 - (i - 299) * 5 : 225 - (i - 304) * 3));
+
+test('dip-køber: køb dagen efter signalet, rigtig størrelse, stop-loss', () => {
+  const r = run('dip', { A: dipSer }, {}), [b, s] = r.trades;
+  assert.equal(b.side, 'buy');
+  assert.ok(Math.abs(b.value - 10000) < 1 && Math.abs(b.fee - 10) < 0.1);
+  const sig = dipSer.findIndex((x, i) => i > 299 && x.p / dipSer[i - 5].p - 1 <= -0.07);
+  assert.equal(b.d, day(sig + 1));
+  assert.match(s.reason, /^Stop-loss/);
+});
+test('ingen kig frem: senere kurser ændrer ikke tidligere handler', () => {
+  const g = (i) => 100 + i * 0.1 + 15 * Math.sin(i / 11), h = { A: ser(g), C: ser((i) => 90 + 20 * Math.sin(i / 23)), [B]: ser((i) => 100 + i * 0.05) };
+  for (const key of ['trend', 'dip', 'momentum', 'rebalancering', 'maaned']) {
+    const all = run(key, h, {}), cut = run(key, h, {}, { before: day(360) });
+    assert.deepEqual(all.trades.filter((t) => t.d < day(360)), cut.trades, key);
+  }
+});
+test('regnskabet går op: kontanter + beholdning = kapital + resultat', () => {
+  const h = { A: ser((i) => 100 + 20 * Math.sin(i / 11)), C: ser((i) => 90 + i * 0.1 + 20 * Math.sin(i / 23)), [B]: ser((i) => 100 + i * 0.05) };
+  for (const key of ['trend', 'dip', 'momentum', 'rebalancering', 'maaned']) {
+    const r = run(key, h, {}), real = r.trades.reduce((s, t) => s + (t.pnl || 0), 0), open = r.positions.reduce((s, p) => s + p.gain, 0);
+    assert.ok(Math.abs(r.stats.end - (100000 + real + open)) < 0.01, key);
+    assert.ok(r.cash > -0.01, key + ' låner ikke');
+  }
+});
+test('trend: sælger under gennemsnittet. momentum: vælger den stigende', () => {
+  const t = run('trend', { A: ser((i) => (i < 330 ? 100 + i : 430 - (i - 330) * 6)) }, {});
+  assert.deepEqual(t.trades.map((x) => x.side), ['buy', 'sell']);
+  const m = run('momentum', { A: ser((i) => 100 + i), C: ser((i) => 900 - i) }, {});
+  assert.deepEqual(m.positions.map((p) => p.isin), ['A']);
+});
+test('månedsspar køber en tolvtedel pr. måned. rebalancering rammer 60/40', () => {
+  const h = { A: ser(() => 50), [B]: ser(() => 100) };
+  const m = run('maaned', h, { fee: 0 });
+  assert.ok(m.trades.length >= 4 && m.trades.every((t) => Math.abs(t.value - 100000 / 12) < 0.01));
+  const r = run('rebalancering', h, { fee: 0 });
+  assert.deepEqual(r.positions.map((p) => Math.round(p.value)), [60000, 40000]);
+  assert.equal(r.trades.length, 2);
+});
+test('mønstre: hammer, engulfing, stjerner og ingen uden OHLC', () => {
+  const bars = (l) => { const p = [110, 108, 106, 104, 102, ...l.map((x) => x[3])], z = Array(5).fill(null); return { p, o: [...z, ...l.map((x) => x[0])], h: [...z, ...l.map((x) => x[1])], l: [...z, ...l.map((x) => x[2])] }; };
+  const P = (l) => (plain(f('paperPattern')(bars(l), 4 + l.length)) || {}).name;
+  assert.equal(P([[102, 102, 99, 100], [99, 100.2, 95, 100]]), 'Hammer');
+  assert.equal(P([[101, 101.5, 98, 99], [98.5, 103, 98, 102]]), 'Bullish engulfing');
+  assert.equal(P([[102, 102.5, 95, 96], [95.5, 96, 94.5, 95], [96, 101, 95.8, 100.5]]), 'Morning star');
+  assert.equal(P([[102, 103, 99, 100], [100, 103, 98, 101]]), undefined);
+  assert.equal(run('moenster', { A: dipSer }, {}).ok, false);
+});
+test('månedlige kurser og dagens ufærdige kurs bruges ikke', () => {
+  const old = Array.from({ length: 24 }, (_, i) => ({ d: new Date(Date.UTC(2022, i, 1)).toISOString().slice(0, 10), p: 5 }));
+  const m = f('paperMarket')({ A: [...old, ...ser(() => 100)] }, null, {}, day(419));
+  assert.equal(m.S.A.d[0], day(0));
+  assert.equal(m.S.A.d.at(-1), day(418));
+});
+test('afkast siden live-start og rensning af indstillinger', () => {
+  const h = { A: ser(() => 50), [B]: ser((i) => 100 + i) };
+  assert.equal(run('maaned', h, { live: day(500) }).stats.live, null);
+  const r = run('maaned', h, { live: day(400) });
+  assert.ok(r.stats.live > 0 && r.stats.live < r.stats.ret);
+  const k = plain(f('paperCfg')({ capital: -1, maxPct: '', start: 'vrøvl' }));
+  assert.deepEqual([k.capital, k.maxPct, k.start], [100000, 10, null]);
+});
+test('risiko-vagt: enkeltaktie, sektor og valuta', () => {
+  const r = plain(f('riskCheck')([
+    { isin: 'A', name: 'A', value: 50, sec: { kind: 'aktie', symbol: 'AAA', sector: 'Teknologi' } },
+    { isin: 'W', name: 'W', value: 50, sec: { kind: 'etf', symbol: 'W.AS', sector_weights: { Teknologi: 20, Finans: 80 } } }], { maxStockPct: 10, maxSectorPct: 50 }));
+  assert.deepEqual(r.map((x) => [x.type, x.name, Math.round(x.cut)]), [['stock', 'A', 40], ['currency', 'USD', 10], ['sector', 'Teknologi', 10]]);
+});
+test('kurtage: minimum, spread og valutaveksling', () => {
+  const k = f('paperCfg')({}), fee = f('paperFee');
+  assert.equal(fee(1000, 'DKK', k), 29.5);
+  assert.equal(fee(100000, 'DKK', k), 150);
+  assert.equal(fee(100000, 'USD', k), 400);
+  for (const cash of [500, 20000, 1e6]) { const v = f('paperMax')(cash, 'USD', k); assert.ok(Math.abs(v + fee(v, 'USD', k) - cash) < 0.01); }
+  assert.deepEqual(['NOVO-B.CO', 'AAPL', 'SAP.DE', 'X.ZZ'].map((s) => f('paperCurOf')(s)), ['DKK', 'USD', 'EUR', '?']);
+});

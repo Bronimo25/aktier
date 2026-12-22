@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<script src="bronimo-settings.js" data-default-theme="dark"></script>
+<title>Agenter · Aktie command center</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+<style>
+.mtabs{display:none}
+.fields{align-items:end}.fields label{display:flex;flex-direction:column;gap:.3rem;font-size:.85rem;color:var(--muted)}.fields input{width:9.5rem}
+#pAgents tr[data-a]{cursor:pointer}#pAgents tr.on{background:var(--accent-soft)}#pAgents button{all:unset;cursor:pointer;font-weight:600}#pAgents button:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+@media(max-width:860px){.mtabs{display:flex;gap:6px;overflow-x:auto;padding:10px 14px;border-bottom:1px solid var(--line);scrollbar-width:none}
+ .mtabs button,.mtabs a{flex:none;background:transparent;color:var(--muted);border:none;box-shadow:none;border-radius:12px;padding:.6rem .8rem;font-size:.9rem;font-weight:600;text-decoration:none}.mtabs button.active{background:var(--accent-soft);color:var(--pos)}
+ .fields label{width:calc(50% - .35rem)}.fields input{width:100%}.content{padding-bottom:40px}}
+</style>
+</head>
+<body>
+<div id="auth" class="wait"><div class="box" id="loginCard">
+  <h1>Agenter</h1><p class="muted">Log ind på <a href="index.html">forsiden</a> først. Så er du også logget ind her.</p>
+</div></div>
+<div id="app" style="display:none"><div class="shell">
+<aside class="side"><div class="brand"><span class="mark"><i></i></span>agenter</div>
+<div class="sec">Agenter</div>
+<div id="tabs">
+<button data-t="paper" class="active">Papirhandel</button>
+<button data-t="advice">Råd</button>
+<button data-t="live">Live-view</button>
+<button data-t="rules">Regler &amp; grænser</button>
+</div>
+<div class="sec">Andet</div>
+<a href="index.html" style="display:block;padding:.55rem .75rem;color:var(--muted);text-decoration:none">← Porteføljeoverblik</a>
+</aside>
+<main><div class="top"><div class="crumb">Agenter / <b id="crumb">Papirhandel</b></div></div>
+<div class="mtabs" id="mtabs"></div>
+<div class="content">
+
+<div class="panel active" id="p-paper">
+  <h1 class="hello">Papirhandel</h1>
+  <p class="sub" id="status">Henter data…</p>
+  <div class="cards" id="kpis"></div>
+  <div class="box"><h2>Agenterne mod verdensindekset</h2><p class="muted">Falske penge på rigtige kurser. Alle starter med samme beløb. Vælg en agent for at se dens handler.</p>
+    <div class="scroll" id="pAgents"></div></div>
+  <div class="box"><h2 id="chTitle">Udvikling</h2><div class="chartbox" style="height:320px"><canvas id="chPaper"></canvas></div></div>
+  <div class="box" id="pDetail"></div>
+  <div class="box"><h2>Sådan skal tallene læses</h2><p class="muted" id="pNote"></p></div>
+  <div class="box"><h2>Indstillinger</h2>
+    <div class="row fields"><label>Startkapital (kr.) <input type="number" id="pCap" min="1000" step="1000"></label>
+    <label>Startdato <input type="date" id="pStart"></label>
+    <label>Maks. % pr. papir <input type="number" id="pMax" min="1" max="100"></label>
+    <label>Maks. antal papirer <input type="number" id="pHold" min="1" max="50"></label>
+    <label>Kurtage % <input type="number" id="pFee" min="0" max="5" step="0.05"></label>
+    <label>Min. kurtage (kr.) <input type="number" id="pMinFee" min="0" max="500"></label>
+    <label>Valutaveksling % <input type="number" id="pFx" min="0" max="5" step="0.05"></label>
+    <label>Spread % <input type="number" id="pSpread" min="0" max="5" step="0.05"></label></div>
+    <p class="muted">Når du gemmer, regnes alt forfra, og «Siden live-start» begynder på ny. Momentum, rebalancering og månedsspar bruger deres egne størrelser og følger ikke maks.-grænserne.</p>
+    <div class="row"><button id="pSave">Gem og kør</button><button id="pReset" class="secondary">Nulstil</button></div></div>
+</div>
+
+<div class="panel" id="p-advice">
+  <h1 class="hello">Råd</h1><p class="sub">To agenter ser på jeres rigtige beholdninger. De handler ikke.</p>
+  <div class="box"><h2>Risiko-vagt</h2><div id="aRisk"></div></div>
+  <div class="box"><h2>Skatte-agent</h2><div id="aTax"></div></div>
+</div>
+
+<div class="panel" id="p-live">
+  <h1 class="hello">Live-view</h1><p class="sub">Beholdninger og transaktioner direkte fra Nordnet</p>
+  <div class="box"><p>Er endnu ikke tændt. Nordnets MCP er i lukket beta, og tilmeldingen sker på mcp.beta@nordnet.dk. Indtil da bruger appen CSV-importen på forsiden. Når adgangen er der, kommer en «Live»-badge med tidspunkt for seneste synk her, og tallene afstemmes mod CSV-data.</p>
+  <p class="muted">Plan: <a href="https://github.com/Bronimo25/aktier/blob/main/docs/nordnet-mcp-plan.md">docs/nordnet-mcp-plan.md</a></p></div>
+</div>
+
+<div class="panel" id="p-rules">
+  <h1 class="hello">Regler &amp; grænser</h1><p class="sub">Gælder for agenternes ordreforslag til rigtige konti</p>
+  <div class="box"><h2>Handel og agenter</h2>
+    <p class="muted">Agenterne foreslår kun. Hver ordre skal godkendes af dig, og der sendes intet til Nordnet endnu. Autonom handel findes ikke.</p>
+    <div class="row fields"><label>Maks. pr. ordre (kr.) <input type="number" id="hMaxOrder" min="0" step="500"></label>
+    <label>Maks. pr. dag (kr.) <input type="number" id="hMaxDay" min="0" step="500"></label></div>
+    <div class="row fields"><label>Enkeltaktie maks. % <input type="number" id="hStockPct" min="1" max="100"></label>
+    <label>Sektor maks. % <input type="number" id="hSectorPct" min="1" max="100"></label>
+    <label>Rebalancér ved afvigelse (pp) <input type="number" id="hRebal" min="1" max="50"></label></div>
+    <p class="muted" style="margin-top:.8rem">Konti der må handles på (betaen handler kun aktier, ikke ETF'er)</p><div id="hAccs"></div>
+    <div class="row"><button id="hSave">Gem</button><button id="hReset" class="secondary">Nulstil til standard</button></div></div>
+</div>
+
+</div></main></div></div>
+<script src="vendor/supabase-2.120.0.js"></script>
+<script src="vendor/chart-4.4.1.js"></script>
+<script src="bronimo-sheet.js"></script>
+<script src="store.js"></script>
+<script src="calc.js"></script>
+<script src="placement.js"></script>
+<script src="orders.js"></script>
+<script src="paper.js"></script>
+<script src="agenter.js"></script>
+</body>
+</html>

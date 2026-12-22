@@ -28,7 +28,7 @@ async function symbolFor(isin: string, name: string | null): Promise<{ symbol: s
   return null;
 }
 
-type Pt = { m: string; d: string; p: number };
+type Pt = { m: string; d: string; p: number; o?: number | null; h?: number | null; l?: number | null };
 type Ser = { currency: string; last: number; name: string | null; pts: Pt[] };
 
 // range=max&interval=1mo giver månedlig historik; range=4y&interval=1d giver daglig (til 1 uge … 3 år og «I dag»)
@@ -38,12 +38,13 @@ async function series(symbol: string, range = 'max', interval = '1mo'): Promise<
   if (!r || r.meta?.regularMarketPrice == null) return null;
   const ts: number[] = r.timestamp || [];
   const cl: (number | null)[] = r.indicators?.quote?.[0]?.close || [];
+  const qt = r.indicators?.quote?.[0] || {};
   const pts: Pt[] = [];
   ts.forEach((t, i) => {
     const c = cl[i];
     if (c == null) return;
     const iso = new Date(t * 1000).toISOString().slice(0, 10);
-    pts.push({ m: iso.slice(0, 7), d: iso, p: c });
+    pts.push({ m: iso.slice(0, 7), d: iso, p: c, o: qt.open?.[i], h: qt.high?.[i], l: qt.low?.[i] });
   });
   return { currency: r.meta.currency, last: r.meta.regularMarketPrice, name: r.meta.longName || r.meta.shortName || null, pts };
 }
@@ -108,16 +109,18 @@ Deno.serve(async (req) => {
         const f = await fx(cur);
         if (!f) { results.push({ isin, ok: false, reason: 'valuta ' + q.currency, symbol: s }); continue; }
         const dkk = q.last * mult * f.last;
-        const byDate = new Map<string, { isin: string; price_date: string; price: number; source: string }>();
+        const byDate = new Map<string, { isin: string; price_date: string; price: number; open: number | null; high: number | null; low: number | null; source: string }>();
         const round = (v: number) => Math.round(v * 10000) / 10000;
         for (const x of q.pts) {
-          byDate.set(x.d, { isin, price_date: x.d, price: round(x.p * mult * (f.byMonth[x.m] ?? f.last)), source: 'yahoo' });
+          byDate.set(x.d, { isin, price_date: x.d, price: round(x.p * mult * (f.byMonth[x.m] ?? f.last)), open: null, high: null, low: null, source: 'yahoo' });
         }
         // daglige lukkekurser (overskriver månedspunkter på samme dato)
         for (const x of qd?.pts || []) {
-          byDate.set(x.d, { isin, price_date: x.d, price: round(x.p * mult * (cur === 'DKK' ? 1 : fxAt(f, x.d))), source: 'yahoo' });
+          // åbning, højeste og laveste (til kursmønstre) omregnes med samme valutakurs som lukkekursen
+          const k = mult * (cur === 'DKK' ? 1 : fxAt(f, x.d)), v = (n?: number | null) => (n == null ? null : round(n * k));
+          byDate.set(x.d, { isin, price_date: x.d, price: round(x.p * k), open: v(x.o), high: v(x.h), low: v(x.l), source: 'yahoo' });
         }
-        byDate.set(today, { isin, price_date: today, price: round(dkk), source: 'yahoo' });
+        byDate.set(today, { open: null, high: null, low: null, ...byDate.get(today), isin, price_date: today, price: round(dkk), source: 'yahoo' });
         const rows = [...byDate.values()];
         for (let i = 0; i < rows.length; i += 1000) {
           const { error: e2 } = await sb.from('aktie_price_history').upsert(rows.slice(i, i + 1000), { onConflict: 'isin,price_date' });

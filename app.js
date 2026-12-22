@@ -37,7 +37,6 @@ sb.auth.onAuthStateChange((ev,session)=>{
 /* ---------- Faner: adressen (#beholdning, #sec:ISIN, #acc:id) styrer visningen, så tilbage-knappen virker ---------- */
 let tab='overblik';
 /* Satser i forklarende tekster følger året */
-const pfTxt=()=>kr(RV('personfradrag',new Date().getFullYear()))+' i '+new Date().getFullYear();
 const TITLES={};document.querySelectorAll('#tabs button').forEach(b=>TITLES[b.dataset.t]=b.textContent.trim());
 let routed=false;
 function route(){routed=true;
@@ -152,7 +151,6 @@ function applyPeriod(render=true){
 ['period','pFrom','pTo'].forEach(i=>$(i).addEventListener('change',()=>applyPeriod()));
 /* ---------- Visning ---------- */
 let rsu=[];
-const accName=id=>(accounts.find(a=>a.id===id)||{name:'(ukendt konto)'}).name;
 const cv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 function chartTheme(){Chart.defaults.color=cv('--muted');Chart.defaults.font.family='Inter,sans-serif';Chart.defaults.borderColor=cv('--line')}chartTheme();
 function chart(id,type,labels,data,opts={}){
@@ -249,31 +247,6 @@ function tips(h,total){
   const fx=h.filter(x=>x.sec.ter>0.7);fx.forEach(x=>T('','Høj omkostning: '+esc(x.name),`ÅOP/TER ${x.sec.ter} %. Sammenlign med billigere alternativer.`,`Omkostningen trækkes hvert år, uanset afkastet. På ${kr(x.value)} er ${x.sec.ter} % ca. ${kr(x.value*x.sec.ter/100)} om året. En bred indeks-ETF koster ofte 0,1–0,25 %, så forskellen kan være flere hundrede kroner om året og vokser med beløbet. Højere omkostning kan være rimelig ved en smal niche, men tjek, om du får noget for den.`));
   if(!out.length)T('ok','Ingen oplagte problemer','Fordelingen ser rimelig ud ud fra de oplysninger der er registreret.');
   return out.join('')}
-
-function whyTax(x,from,to,note){const v=x.value,g=v*0.07;
-  return`<ul><li><b>Positionen:</b> ${kr(v)} (købt for ${kr(x.cost)}).</li><li><b>Regneeksempel:</b> hvis den stiger 7 % på et år (${kr(g)}), er skatten ca. <b>${kr(g*from)}</b> med ${Math.round(from*100)} % mod ca. <b>${kr(g*to)}</b> med ${Math.round(to*100)} %. Forskellen er <b>${kr(g*(from-to))}</b> om året, og den vokser med beløbet.</li></ul>${note||''}<div class="muted">Illustration med antaget 7 % afkast og de satser, appen bruger. Det er ikke en forudsigelse, og din faktiske skat afhænger af din samlede indkomst.</div>`}
-function placement(h){
-  if(!h.length)return'<p class="muted">Importér transaktioner og vælg kontotyper først.</p>';
-  const out=[];const T=(c,t,b,w)=>out.push(`<div class="tip ${c}"><div><b>${t}</b>${b}${w?`<details><summary>Hvorfor, og hvad er fordelen?</summary><div>${w}</div></details>`:''}</div></div>`);
-  h.forEach(x=>{const at=accType(x.account_id),kind=x.sec.kind||'ukendt',n=esc(x.name),acct=esc(accName(x.account_id)),child=!!(accounts.find(a=>a.id===x.account_id)||{}).child;
-    if(child&&at==='frie_midler'&&(kind==='etf'||kind==='fond')){
-      T('ok',`${n} på ${acct} (barn)`,`Børns frie midler er et fornuftigt sted til ETF'er: lagerbeskattet afkast er kapitalindkomst, og barnets personfradrag (ca. ${pfTxt()}) kan bruges, hvis barnet ikke har anden indkomst. Bemærk: ved penge-gaver fra forældre beskattes løbende afkast (udbytte/renter) hos forældrene. Tjek reglerne på skat.dk.`,'Lagerbeskattet afkast fra en ETF er typisk kapitalindkomst, og et barn har et personfradrag (ca. '+pfTxt()+'), som kan bruges mod kapitalindkomst. Hvis barnet ingen anden indkomst har, kan afkastet derfor ofte blive skattefrit op til fradraget. På en aktiesparekonto kan fradraget ikke bruges, og der er 17 % lagerskat. Pengegaver fra forældre ændrer, hvem der beskattes af udbytte og renter, men ikke af gevinster.')}
-    else if(child&&at==='aktiesparekonto'&&(kind==='etf'||kind==='fond')){
-      T('warn',`${n} på ${acct} (barn)`,`På et barns aktiesparekonto kan personfradraget ikke bruges, så der betales 17 % lagerskat. Har barnet lidt/ingen anden indkomst, kan ETF'er være skattemæssigt bedre i barnets frie midler (kapitalindkomst under ca. ${pfTxt()} er skattefri). Tjek med skat.dk, før du flytter.`,'Barnets personfradrag på ca. '+pfTxt()+' kan ikke bruges mod afkastet på en aktiesparekonto, fordi det beskattes særskilt med 17 %. Er barnets øvrige indkomst lav, kan ETF\'er i barnets frie midler (kapitalindkomst) i stedet være skattefri op til fradraget. Det kræver, at ETF\'en er lagerbeskattet og at fradraget ikke er brugt andetsteds.')}
-    else if(!child&&(kind==='etf'||kind==='fond')&&x.sec.skattekategori==='kapitalindkomst'&&at==='aktiesparekonto'){
-      T('bad',`${n} på ${acct}`,`Står ikke på Skats positivliste, og kun positivlistede fonde må ligge på en aktiesparekonto. Tjek op, og flyt eller sælg.`,`Aktiesparekontoen er kun for aktier og fonde, som Skat regner for aktiebaserede (positivlisten). En fond uden for listen kan derfor ikke ligge der. Flytning udløser typisk beskatning, så tjek reglerne først.`)}
-    else if(!child&&(kind==='etf'||kind==='fond')&&x.sec.skattekategori==='kapitalindkomst'&&at==='frie_midler'){
-      T('bad',`${n} på ${acct}`,`Står ikke på positivlisten og beskattes derfor som kapitalindkomst med lagerbeskatning (op til ca. 52 %), ikke aktieindkomst. Overvej en positivlistet ETF med samme indhold.`,whyTax(x,0.52,0.27,'<div>Fordelen ved en positivlistet ETF med samme indhold er <b>aktieindkomst</b> (27 % op til 79.400 kr., derover 42 %) i stedet for kapitalindkomst (op til ca. 52 %). Begge er lagerbeskattet, så du betaler skat af kursstigningen hvert år, også uden salg. På en aktiesparekonto er satsen kun 17 %.</div>'))}
-    else if(child){/* børnekonti: ingen standardadvarsler */}
-    else if(at==='frie_midler'&&(kind==='etf'||kind==='fond')){
-      T('bad',`${n} (${kind.toUpperCase()}) på ${acct}`,`ETF'er/investeringsforeninger på frie midler beskattes typisk med lager (27/42 % af årets kursstigning, uden salg). <b style="display:inline">Forslag:</b> flyt til aktiesparekonto (17 %) hvis der er plads under loftet, ellers aldersopsparing/ratepension. Tjek altid ETF'ens skattestatus (positivliste).`,whyTax(x,0.27,0.17,'<div>Aktiesparekonto har lavere sats (17 % mod 27/42 %) og ingen selvangivelse af enkeltposter. Ulemper: indskudsloft på 174.200 kr. og tab kan kun modregnes inden for kontoen.</div>'))}
-    else if(at==='frie_midler'&&kind==='obligation'){T('bad',`${n} på ${acct}`,`Obligationer beskattes som kapitalindkomst. Forslag: ratepension/aldersopsparing.`,'Renter og kursgevinster på obligationer er kapitalindkomst (op til ca. 52 %). På aldersopsparing er afkastet i stedet pensionsafkastbeskattet med 15,3 %, uanset om det er rente, udbytte eller kursgevinst. Til gengæld er pengene bundet til pensionsalderen.')}
-    else if(at==='frie_midler'&&kind==='aktie'&&x.sec.distribution==='udbyttebetalende'&&x.gain>0){T('warn',`${n} på ${acct}`,`Udbytter beskattes med 27/42 %. Høj-udbytteaktier kan være billigere på aktiesparekonto (17 %).`,`Udbytte på frie midler beskattes som aktieindkomst med 27 % (42 % over progressionsgrænsen). På en aktiesparekonto betaler du i stedet 17 % af årets samlede afkast, uanset om det kommer som udbytte eller kursstigning. For en udbyttebetalende aktie er forskellen ca. 10 procentpoint af udbyttet. Pladsen på kontoen er begrænset til 174.200 kr., så brug den på de papirer, hvor forskellen er størst.`)}
-    else if(at==='aktiesparekonto'&&x.gain<0&&kind==='aktie'){T('warn',`${n} på ${acct}`,`Tab på aktiesparekonto kan kun modregnes inden for kontoen. Tab på frie midler kan fradrages i aktiegevinster.`,'På en aktiesparekonto beskattes du af kontoens samlede afkast hvert år, så et tab på én aktie trækkes automatisk fra andre papirer på samme konto. Et samlet negativt år kan fremføres til senere år på kontoen, men ikke bruges mod gevinster uden for kontoen. Det er en grund til at holde konti adskilt efter, hvad der er sandsynligt at give gevinst.')}
-    else if(!x.sec.kind){T('','Mangler type: '+n,`Angiv om det er aktie, ETF osv. under «Konti &amp; værdipapirer», så jeg kan vurdere placeringen.`)}
-  });
-  if(!out.length)T('ok','Ingen oplagte fejlplaceringer','Ud fra de registrerede typer ligger dine papirer fornuftigt.');
-  return out.join('')+'<p class="muted">Heuristik ud fra kontotype og værdipapirtype. Verificér med skat.dk eller en rådgiver før du flytter noget (flytning kan udløse beskatning).</p>'}
 
 /* ---------- Plan: skat, fremskrivning, rebalancering, indeks ---------- */
 const BENCH='IE00B4L5Y983';
@@ -489,14 +462,7 @@ document.addEventListener('change',e=>{const t=e.target;let hit=false;
   if(hit){if(t.dataset.psdone)savePS('done');else savePS();renderHandling()}});
 
 /* ---------- Setup ---------- */
-function renderHandel(){
-  const c=handelCfg(PS.handel,accounts);
-  [['hMaxOrder',c.maxPerOrder],['hMaxDay',c.maxPerDay],['hStockPct',c.maxStockPct],['hSectorPct',c.maxSectorPct],['hRebal',c.rebalancePp]].forEach(([i,v])=>{$(i).value=v});
-  $('hAccs').innerHTML=accounts.filter(a=>!a.name.startsWith('__')).map(a=>`<label style="display:block"><input type="checkbox" data-h="${a.id}"${c.allowedAccounts.includes(a.id)?' checked':''}> ${esc(a.name)}${a.child?' <span class="chip mut">barn</span>':''}</label>`).join('')||'<p class="muted">Ingen konti.</p>';
-  $('hSave').onclick=()=>{PS.handel={maxPerOrder:+$('hMaxOrder').value,maxPerDay:+$('hMaxDay').value,maxStockPct:+$('hStockPct').value,maxSectorPct:+$('hSectorPct').value,rebalancePp:+$('hRebal').value,
-    allowedAccounts:[...document.querySelectorAll('[data-h]')].filter(x=>x.checked).map(x=>x.dataset.h)};savePS('handel');renderHandel();toast('Handelsindstillinger gemt')};
-  $('hReset').onclick=()=>{delete PS.handel;savePS('handel');renderHandel();toast('Nulstillet til standard')}}
-function renderSetup(holdings){renderHandel();
+function renderSetup(holdings){
   $('accSetup').innerHTML=accounts.length?`<table><tr><th>Navn</th><th>Type</th><th>Ejer</th><th>Barn</th><th title="Kun aldersopsparing: højst 7 år til folkepensionsalderen giver højere årligt loft">≤ 7 år til pension</th><th>Nordnet-konto/depot (match)</th><th></th></tr>`+accounts.map(a=>`<tr><td><input value="${esc(a.name)}" data-a="${a.id}" data-f="name"></td><td><select data-a="${a.id}" data-f="account_type">${Object.entries(ACC_TYPES).map(([k,v])=>`<option value="${k}"${k===a.account_type?' selected':''}>${v}</option>`).join('')}</select></td><td><input value="${esc(a.owner)}" data-a="${a.id}" data-f="owner"></td><td><input type="checkbox" ${a.child?'checked':''} data-a="${a.id}" data-f="child" style="width:auto!important;min-width:0"></td><td>${a.account_type==='aldersopsparing'?`<input type="checkbox" ${a.near_pension?'checked':''} data-a="${a.id}" data-f="near_pension" style="width:auto!important;min-width:0">`:''}</td><td><input value="${esc(a.nordnet_match)}" data-a="${a.id}" data-f="nordnet_match"></td><td><button class="danger" data-del="${a.id}">Slet</button></td></tr>`).join('')+'</table>':'<p class="muted">Ingen konti endnu.</p>';
   const isins=[...new Set([...holdings.map(h=>h.isin),...Object.keys(secs)])];
   $('secSetup').innerHTML=isins.length?`<table><tr><th>Navn</th><th>Type</th><th>Region</th><th>Sektor</th><th>Udbytte</th><th>Positivliste</th><th>ÅOP %</th><th>Yahoo-symbol</th><th>Kurs (DKK)</th></tr>`+isins.map(i=>{const s=secs[i]||{isin:i};const nm=s.name||(holdings.find(h=>h.isin===i)||{}).name||i;
