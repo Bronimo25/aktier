@@ -6,7 +6,7 @@ const fmt=(n,d=0)=>n==null||isNaN(n)?'–':Number(n).toLocaleString('da-DK',{min
 const kr=n=>fmt(n)+' kr.',pct=n=>n==null||!isFinite(n)?'–':fmt(n*100,1)+' %',cls=n=>n>0?'pos':n<0?'neg':'';
 const BENCH='IE00B4L5Y983',TABS={paper:'Papirhandel',advice:'Råd',live:'Live-view',rules:'Regler & grænser'};
 // accounts, secs, txs, hist og rules kommer fra calc.js
-let PS={},booted=false,userId=null,chart=null,ohlc={},universe=[],names={},results=null,picked=null,ready=false;
+let PS={},booted=false,userId=null,chart=null,ohlc={},universe=[],ai=null,names={},results=null,picked=null,ready=false;
 const PD=(k,d)=>PS[k]!=null&&PS[k]!==''?+PS[k]:d;
 const nam=i=>{if(names[i])return names[i];const s=secs[i]||{};return s.display_name||s.name||i};
 const cv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -40,21 +40,25 @@ async function loadOhlc(){const o={};let from=0;
     data.forEach(r=>{(o[r.isin]=o[r.isin]||{})[r.price_date]=[+r.open,+r.high,+r.low]});if(data.length<1000)break;from+=1000}}catch(e){console.warn('ohlc',e);return{}}return o}
 /* Aktielisten til papirhandel (C25 og store udenlandske), adskilt fra porteføljen */
 async function loadUniverse(){const{data,error}=await sb.from('aktie_paper_universe').select('symbol,name,bars').order('symbol');if(error){console.warn('aktieliste',error);return[]}return data}
+/* AI-agenten kører på serveren og skriver selv sin dagbog. Her læses den kun. */
+async function loadAi(){try{const[log,st]=await Promise.all([fetchAll('aktie_ai_log','*','d'),sb.from('aktie_ai_agent').select('state').eq('id',1)]);if(st.error)throw st.error;
+  return st.data[0]&&st.data[0].state?{log,state:st.data[0].state}:null}catch(e){console.warn('ai-agent',e);return null}}
 async function saveState(k){const{error}=await sb.from('aktie_state').upsert({key:k,value:PS[k]===undefined?null:PS[k],updated_at:new Date().toISOString()});
   BronimoSheet.toast(error?'Kunne ikke gemme: '+error.message:'Gemt',4000)}
 
 async function boot(){
   try{
-    const[a,s,t,r,st,h,o,un]=await Promise.all([fetchAll('aktie_accounts','*','created_at'),fetchAll('aktie_securities','*','isin'),fetchAll('aktie_transactions','*','booking_date,nordnet_id'),fetchAll('aktie_rules','*','key'),
-      sb.from('aktie_state').select('key,value').then(r=>{if(r.error)throw r.error;return r.data}),loadHist(),loadOhlc(),loadUniverse()]);
+    const[a,s,t,r,st,h,o,un,x]=await Promise.all([fetchAll('aktie_accounts','*','created_at'),fetchAll('aktie_securities','*','isin'),fetchAll('aktie_transactions','*','booking_date,nordnet_id'),fetchAll('aktie_rules','*','key'),
+      sb.from('aktie_state').select('key,value').then(r=>{if(r.error)throw r.error;return r.data}),loadHist(),loadOhlc(),loadUniverse(),loadAi()]);
     accounts=a;secs=Object.fromEntries(s.map(x=>[x.isin,x]));txs=t;rules=groupRules(r);PS=Object.fromEntries(st.map(r=>[r.key,r.value]));
-    hist={};h.forEach(r=>(hist[r[0]]=hist[r[0]]||[]).push({d:r[1],p:+r[2]}));ohlc=o;universe=un;clearCalc();ready=true;
+    hist={};h.forEach(r=>(hist[r[0]]=hist[r[0]]||[]).push({d:r[1],p:+r[2]}));ohlc=o;universe=un;ai=x;clearCalc();ready=true;
     // Første gang: et år tilbage som afprøvning, og live-start fra i dag
     if(!PS.paper){PS.paper=freshPaper();saveState('paper')}
   }catch(e){console.error(e);$('status').textContent='Kunne ikke hente data: '+(e.message||e)}
   route()}
 
 /* ---------- Papirhandel ---------- */
+const AG={...PAPER_AGENTS,ai:{name:'AI-agent',text:'Læser kurser, nyheder og regnskaber hver handelsdag og beslutter selv. Bruger Claude Sonnet. Falske penge, højst 10 % i hver aktie og højst 5 ordrer om dagen.'}};
 const today=()=>isoDay(new Date());
 const freshPaper=()=>{const d=new Date();d.setFullYear(d.getFullYear()-1);return{start:isoDay(d),live:today()}};
 const PF={pCap:'capital',pStart:'start',pMax:'maxPct',pHold:'maxHoldings',pFee:'fee',pMinFee:'minFee',pFx:'fx',pSpread:'spread'};
@@ -64,6 +68,7 @@ const dk=d=>d?new Date(d+'T12:00:00').toLocaleDateString('da-DK',{day:'numeric',
 function runAll(){
   const U=paperUniverse(Object.values(secs),hist,ohlc,universe);names=U.names;
   const M=paperMarket(U.hist,U.ohlc,U.kinds,today(),U.symbols),R={};for(const k in PAPER_AGENTS)R[k]=paperRun(k,M,PS.paper);
+  if(ai)R.ai=aiResult(ai,PS.paper);
   const ref=Object.values(R).find(r=>r.ok),b=M.S[BENCH];let bench=[],bRet=null,bLive=null;
   if(ref&&b){let k=-1,b0=null,bl=null;bench=ref.equity.map(e=>{while(k+1<b.d.length&&b.d[k+1]<=e.d)k++;if(k<0)return null;if(b0==null)b0=b.p[k];if(ref.cfg.live&&e.d<ref.cfg.live)bl=b.p[k];return ref.cfg.capital*b.p[k]/b0});
     const p=b.p[k];if(b0){bRet=p/b0-1;if(ref.cfg.live&&ref.equity[ref.equity.length-1].d>=ref.cfg.live)bLive=p/(bl||b0)-1}}
@@ -73,7 +78,7 @@ function renderPaper(){
   for(const i in PF)if(document.activeElement!==$(i))$(i).value=c[PF[i]]??'';
   if(!ref){$('status').textContent=Object.values(R)[0].why;return}
   const last=ref.equity[ref.equity.length-1].d,L=Object.keys(PAPER_AGENTS).filter(k=>R[k].ok).sort((a,b)=>R[b].stats.ret-R[a].stats.ret);
-  if(!picked||!PAPER_AGENTS[picked])picked=L[0];
+  if(!picked||!R[picked])picked=L[0];
   $('status').textContent=`${dk(ref.start)} til ${dk(last)} · ${M.own.length} papirer og verdensindekset`;
   const card=(l,v,k='',s='')=>`<div class="card"><div class="l">${l}</div><div class="v ${k}">${v}</div>${s?`<div class="muted">${s}</div>`:''}</div>`;
   $('kpis').innerHTML=card('Bedste agent',pct(R[L[0]].stats.ret),cls(R[L[0]].stats.ret),PAPER_AGENTS[L[0]].name)+card('Verdensindeks',bRet==null?'–':pct(bRet),cls(bRet),'IWDA uden omkostninger')
@@ -82,26 +87,50 @@ function renderPaper(){
   $('pAgents').innerHTML='<table><tr><th>Agent</th><th class="n">Afkast</th><th class="n">Siden live-start</th><th class="n">Største fald</th><th class="n">Handler</th><th class="n">Med gevinst</th><th class="n">Omkostninger</th></tr>'
     +[...L,...Object.keys(PAPER_AGENTS).filter(k=>!R[k].ok)].map(k=>{const r=R[k],s=r.stats,n=`<td><button type="button">${esc(PAPER_AGENTS[k].name)}</button></td>`;
       return`<tr data-a="${k}" class="${k===picked?'on':''}">${n}${r.ok?`<td class="n ${cls(s.ret)}">${pct(s.ret)}</td><td class="n ${cls(s.live)}">${li(s.live)}</td><td class="n">${pct(s.maxDD)}</td><td class="n">${s.trades}</td><td class="n">${s.winRate==null?'–':fmt(s.winRate*100)+' %'}</td><td class="n">${kr(s.fees)}</td>`:`<td colspan="6" class="muted">${esc(r.why)}</td>`}</tr>`}).join('')
+    +(R.ai?(s=>`<tr data-a="ai" class="${picked==='ai'?'on':''}"><td><button type="button">${AG.ai.name}</button></td><td class="n muted">Ny</td><td class="n ${cls(s.live)}">${li(s.live)}</td><td class="n">${pct(s.maxDD)}</td><td class="n">${s.trades}</td><td class="n">${s.winRate==null?'–':fmt(s.winRate*100)+' %'}</td><td class="n">${kr(s.fees)}</td></tr>`)(R.ai.stats):'')
     +(bRet==null?'':`<tr><td class="muted">Verdensindeks (IWDA)</td><td class="n ${cls(bRet)}">${pct(bRet)}</td><td class="n ${cls(bLive)}">${li(bLive)}</td><td colspan="4"></td></tr>`)+'</table>';
   drawChart();renderPicked();
   $('pNote').innerHTML=`<b>Tiden før ${dk(c.live)} er en afprøvning på gamle kurser.</b> Den ser for god ud, fordi agenterne vælger mellem jeres egne papirer og selskaber, vi i dag ved er blevet store. «Siden live-start» er den ærlige måling, for der kendte ingen kurserne på forhånd. Den skal bruge flere måneder, før den siger noget.<br><br>
-    Agenterne følger faste regler uden AI. De ser dagens lukkekurs og handler til den næste. Kurtage, minimumskurtage, valutaveksling og et skønnet spread er trukket fra. Udbytte og skat er ikke med. Reglerne regnes igennem, når siden åbnes, så ingen dage bliver sprunget over. Det er ikke investeringsrådgivning.`}
+    <b>AI-agenten kan kun måles fremad.</b> En AI kan kende gamle kurser i forvejen, så den har ingen afprøvning bagud. Dens dagbog kan ikke regnes om, og den følger ikke indstillingerne herunder.<br><br>
+    De andre agenter følger faste regler uden AI. De ser dagens lukkekurs og handler til den næste. Kurtage, minimumskurtage, valutaveksling og et skønnet spread er trukket fra. Udbytte og skat er ikke med. Reglerne regnes igennem, når siden åbnes, så ingen dage bliver sprunget over. Det er ikke investeringsrådgivning.`}
 $('pAgents').onclick=e=>{const t=e.target.closest('tr[data-a]');if(t){picked=t.dataset.a;renderPaper()}};
+const chartOpts=main=>{const mut=cv('--muted');return{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
+    plugins:{legend:{position:'bottom',labels:{usePointStyle:true,pointStyle:'line',color:mut,filter:i=>i.text===main||i.text.startsWith('Verdens')}},tooltip:{itemSort:(a,b)=>b.parsed.y-a.parsed.y,callbacks:{title:t=>dk(t[0].label),label:x=>x.dataset.label+': '+kr(x.parsed.y)}}},
+    scales:{x:{ticks:{maxTicksLimit:6,maxRotation:0,color:mut,callback(v){return new Date(this.getLabelForValue(v)+'T12:00:00').toLocaleDateString('da-DK',this.chart.data.labels.length<90?{day:'numeric',month:'short'}:{month:'short',year:'2-digit'})}},grid:{display:false}},y:{ticks:{callback:v=>fmt(v),color:mut},grid:{color:cv('--line')}}}}};
 function drawChart(){
-  const{R,ref,bench}=results,mut=cv('--muted'),line=(k,on)=>({label:PAPER_AGENTS[k].name,data:R[k].equity.map(e=>e.v),borderColor:on?cv('--accent'):`color-mix(in srgb,${mut} 40%,transparent)`,pointRadius:0,borderWidth:on?2.5:1,order:on?0:2});
+  if(picked==='ai')return drawAi();
+  $('chBox').style.display='';const{R,ref,bench}=results,mut=cv('--muted'),line=(k,on)=>({label:PAPER_AGENTS[k].name,data:R[k].equity.map(e=>e.v),borderColor:on?cv('--accent'):`color-mix(in srgb,${mut} 40%,transparent)`,pointRadius:0,borderWidth:on?2.5:1,order:on?0:2});
   $('chTitle').textContent=PAPER_AGENTS[picked].name+' mod indeks og de andre';if(chart)chart.destroy();
   const ds=Object.keys(PAPER_AGENTS).filter(k=>R[k].ok&&k!==picked).map(k=>line(k,false));if(R[picked].ok)ds.unshift(line(picked,true));
   ds.push({label:'Verdensindeks (IWDA)',data:bench,borderColor:cv('--ink'),borderDash:[6,4],pointRadius:0,borderWidth:1.5,order:1});
-  chart=new Chart($('chPaper'),{type:'line',data:{labels:ref.equity.map(e=>e.d),datasets:ds},options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
-    plugins:{legend:{position:'bottom',labels:{usePointStyle:true,pointStyle:'line',color:mut,filter:i=>i.text===PAPER_AGENTS[picked].name||i.text.startsWith('Verdens')}},tooltip:{itemSort:(a,b)=>b.parsed.y-a.parsed.y,callbacks:{title:t=>dk(t[0].label),label:x=>x.dataset.label+': '+kr(x.parsed.y)}}},
-    scales:{x:{ticks:{maxTicksLimit:6,maxRotation:0,color:mut,callback(v){return new Date(this.getLabelForValue(v)+'T12:00:00').toLocaleDateString('da-DK',{month:'short',year:'2-digit'})}},grid:{display:false}},y:{ticks:{callback:v=>fmt(v),color:mut},grid:{color:cv('--line')}}}}})}
+  chart=new Chart($('chPaper'),{type:'line',data:{labels:ref.equity.map(e=>e.d),datasets:ds},options:chartOpts(PAPER_AGENTS[picked].name)})}
 function renderPicked(){
-  const r=results.R[picked],A=PAPER_AGENTS[picked];let h=`<h2>${esc(A.name)}</h2><p class="muted">${esc(A.text)}</p>`;
+  if(picked==='ai')return renderAi();
+  const r=results.R[picked],A=AG[picked];let h=`<h2>${esc(A.name)}</h2><p class="muted">${esc(A.text)}</p>`;
   if(!r.ok){$('pDetail').innerHTML=h+`<p>${esc(r.why)}.</p>`;return}
   if(r.pending.length)h+='<h3>Næste handelsdag</h3><ul>'+r.pending.map(o=>`<li><b>${o.side==='buy'?'Køb':'Sælg'} ${esc(nam(o.isin))}:</b> ${esc(o.reason)}</li>`).join('')+'</ul>';
   h+=`<h3>Beholdning</h3><div class="scroll"><table><tr><th>Værdipapir</th><th>Købt</th><th class="n">Værdi</th><th class="n">Gevinst</th></tr>${r.positions.map(p=>`<tr><td>${esc(nam(p.isin))}</td><td>${dk(p.since)}</td><td class="n">${kr(p.value)}</td><td class="n ${cls(p.gain)}">${kr(p.gain)}</td></tr>`).join('')}<tr><td>Kontanter</td><td></td><td class="n">${kr(Math.max(0,r.cash))}</td><td></td></tr></table></div>`;
   h+=`<h3>Handler og begrundelser</h3>${r.trades.length?`<div class="scroll"><table><tr><th>Dato</th><th>Handel</th><th>Værdipapir</th><th class="n">Beløb</th><th class="n">Resultat</th><th>Begrundelse</th></tr>${r.trades.slice(-100).reverse().map(t=>`<tr><td style="white-space:nowrap">${dk(t.d)}</td><td>${t.side==='buy'?'Køb':'Salg'}</td><td>${esc(nam(t.isin))}</td><td class="n">${kr(t.value)}</td><td class="n ${cls(t.pnl)}">${t.pnl==null?'':kr(t.pnl)}</td><td>${esc(t.reason)}</td></tr>`).join('')}</table></div>${r.trades.length>100?`<p class="muted">Viser de seneste 100 af ${r.trades.length}.</p>`:''}`:'<p class="muted">Ingen handler endnu.</p>'}`;
   $('pDetail').innerHTML=h}
+
+/* AI-agenten: egen start, vist fra den dag. De andre og indekset sættes til samme beløb samme dag. */
+function drawAi(){
+  const r=results.R.ai,D=r.equity.map(e=>e.d),cap=results.ref.cfg.capital,at=(P,k)=>{let i=-1;const v=D.map(d=>{while(i+1<P.length&&P[i+1][0]<=d)i++;return i<0?null:P[i][1]});return v[0]?v.map(x=>cap*x/v[0]):null};
+  if(chart){chart.destroy();chart=null}$('chBox').style.display=D.length<2?'none':'';
+  $('chTitle').textContent=D.length<2?'AI-agentens kurve kommer efter dens første hele handelsdag':'AI-agent mod indeks og de andre siden '+dk(D[0]);if(D.length<2)return;
+  const mut=cv('--muted'),ds=[{label:AG.ai.name,data:r.equity.map(e=>e.v),borderColor:cv('--accent'),pointRadius:0,borderWidth:2.5,order:0}],b=results.M.S[BENCH];
+  for(const k in PAPER_AGENTS){const x=results.R[k],y=x.ok&&at(x.equity.map(e=>[e.d,e.v]));if(y)ds.push({label:AG[k].name,data:y,borderColor:`color-mix(in srgb,${mut} 40%,transparent)`,pointRadius:0,borderWidth:1,order:2})}
+  const y=b&&at(b.d.map((d,i)=>[d,b.p[i]]));if(y)ds.push({label:'Verdensindeks (IWDA)',data:y,borderColor:cv('--ink'),borderDash:[6,4],pointRadius:0,borderWidth:1.5,order:1});
+  chart=new Chart($('chPaper'),{type:'line',data:{labels:D,datasets:ds},options:chartOpts(AG.ai.name)})}
+function renderAi(){
+  const r=results.R.ai,k=ai.state.pend||[],log=[...ai.log].reverse(),T=log.filter(l=>l.syn||l.fejl),f=r.scale,src=o=>(o.src||[]).filter(u=>/^https?:/.test(u)).map((u,i)=>{let h=u;try{h=new URL(u).hostname.replace('www.','')}catch{}return`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(h)}</a>`}).join(' · ');
+  const month=today().slice(0,7),cost=ai.log.filter(l=>l.d.startsWith(month)).reduce((s,l)=>s+(+l.usd||0),0);
+  let h=`<h2>${AG.ai.name}</h2><p class="muted">${esc(AG.ai.text)}</p>`;
+  if(k.length)h+='<h3>Næste handelsdag</h3><ul>'+k.map(o=>`<li><b>${o.side==='koeb'?'Køb':'Sælg'} ${esc(nam(o.symbol))} (${fmt(o.andel)} % af ${o.side==='koeb'?'porteføljen':'positionen'}):</b> ${esc(o.reason)}${src(o)?`<br><span class="muted">Kilder: ${src(o)}</span>`:''}</li>`).join('')+'</ul>';
+  h+=`<h3>Beholdning</h3><div class="scroll"><table><tr><th>Værdipapir</th><th>Købt</th><th class="n">Værdi</th><th class="n">Gevinst</th></tr>${Object.entries(ai.state.pos||{}).map(([s,p])=>`<tr><td>${esc(nam(s))}</td><td>${dk(p.since)}</td><td class="n">${kr(p.qty*p.mark*f)}</td><td class="n ${cls(p.qty*p.mark-p.cost)}">${kr((p.qty*p.mark-p.cost)*f)}</td></tr>`).join('')}<tr><td>Kontanter</td><td></td><td class="n">${kr(ai.state.cash*f)}</td><td></td></tr></table></div>`;
+  h+='<h3>Dagbog</h3>'+(T.slice(0,30).map(l=>`<p><b>${dk(l.d)}</b><br>${l.fejl?`<span class="muted">Ingen beslutning den dag: ${esc(l.fejl)}</span>`:esc(l.syn)}${(l.ordrer||[]).length?`<br><span class="muted">Bestilte: ${l.ordrer.map(o=>(o.side==='koeb'?'køb ':'salg ')+esc(nam(o.symbol))).join(', ')}</span>`:l.fejl?'':'<br><span class="muted">Ingen nye ordrer.</span>'}</p>`).join('')||'<p class="muted">Første analyse er på vej.</p>');
+  if(r.trades.length)h+=`<h3>Handler og begrundelser</h3><div class="scroll"><table><tr><th>Dato</th><th>Handel</th><th>Værdipapir</th><th class="n">Beløb</th><th class="n">Resultat</th><th>Begrundelse</th></tr>${r.trades.slice(-100).reverse().map(t=>`<tr><td style="white-space:nowrap">${dk(t.d)}</td><td>${t.side==='koeb'?'Køb':'Salg'}</td><td>${esc(nam(t.symbol))}</td><td class="n">${kr(t.value*f)}</td><td class="n ${cls(t.pnl)}">${t.pnl==null?'':kr(t.pnl*f)}</td><td>${esc(t.reason)}</td></tr>`).join('')}</table></div>`;
+  $('pDetail').innerHTML=h+`<p class="muted">Forbrug på Anthropic-nøglen denne måned: ca. ${fmt(cost,2)} dollar.</p>`}
 
 /* ---------- Råd om de rigtige beholdninger ---------- */
 function renderAdvice(){

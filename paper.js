@@ -123,3 +123,10 @@ function riskCheck(holdings,lim){
   const out=[],over=(type,name,v,max)=>{const p=v/T*100;if(p>max)out.push({type,name,pct:p,max,cut:v-T*max/100})};if(!T)return out;
   for(const i in by)over('stock',by[i].name,by[i].v,lim.maxStockPct);for(const k in sec)over('sector',k,sec[k],lim.maxSectorPct);for(const k in cur)over('currency',k,cur[k],lim.maxCurrencyPct||40);
   return out.sort((a,b)=>b.pct/b.max-a.pct/a.max)}
+
+/* AI-agentens dagbog fra serveren, skaleret til samme startkapital som de andre */
+function aiResult(ai,cfg){
+  const c=paperCfg(cfg),E=ai.log.filter(l=>l.equity!=null),b0=E.length?+E[0].equity:1,f=c.capital/b0,trades=ai.log.flatMap(l=>l.handler||[]),eq=E.map(l=>({d:l.d,v:+l.equity*f}));
+  let top=0,dd=0;for(const e of eq){top=Math.max(top,e.v);dd=Math.min(dd,e.v/top-1)}
+  const before=eq.filter(e=>c.live&&e.d<c.live).pop()||eq[0],end=eq[eq.length-1],won=trades.filter(t=>t.pnl!=null);
+  return{ok:false,scale:f,equity:eq,trades,stats:{live:eq.length>1&&end!==before?end.v/before.v-1:null,maxDD:dd,trades:trades.length,winRate:won.length?won.filter(t=>t.pnl>0).length/won.length:null,fees:trades.reduce((s,t)=>s+t.fee,0)*f}}}
