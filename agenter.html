@@ -11,7 +11,7 @@
 <style>
 .mtabs{display:none}
 .fields{align-items:end}.fields label{display:flex;flex-direction:column;gap:.3rem;font-size:.85rem;color:var(--muted)}.fields input{width:9.5rem}
-#pAgents tr[data-a]{cursor:pointer}#pAgents tr.on{background:var(--accent-soft)}#pAgents button{all:unset;cursor:pointer;font-weight:600}#pAgents button:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+#pAgents tr[data-a]{cursor:pointer}#pAgents tr.on{background:var(--accent-soft)}#pAgents button,.link{all:unset;cursor:pointer;font-weight:600}#pAgents button:focus-visible,.link:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
 @media(max-width:860px){.mtabs{display:flex;gap:6px;overflow-x:auto;padding:10px 14px;border-bottom:1px solid var(--line);scrollbar-width:none}
  .mtabs button,.mtabs a{flex:none;background:transparent;color:var(--muted);border:none;box-shadow:none;border-radius:12px;padding:.6rem .8rem;font-size:.9rem;font-weight:600;text-decoration:none}.mtabs button.active{background:var(--accent-soft);color:var(--pos)}
  .fields label{width:calc(50% - .35rem)}.fields input{width:100%}.content{padding-bottom:40px}}
@@ -26,6 +26,7 @@
 <div class="sec">Agenter</div>
 <div id="tabs">
 <button data-t="paper" class="active">Papirhandel</button>
+<button data-t="trades">Handler</button>
 <button data-t="advice">Råd</button>
 <button data-t="live">Live-view</button>
 <button data-t="rules">Regler &amp; grænser</button>
@@ -57,6 +58,16 @@
     <label>Spread % <input type="number" id="pSpread" min="0" max="5" step="0.05"></label></div>
     <p class="muted">Når du gemmer, regnes alt forfra, og «Siden live-start» begynder på ny. Momentum, rebalancering og månedsspar bruger deres egne størrelser og følger ikke maks.-grænserne.</p>
     <div class="row"><button id="pSave">Gem og kør</button><button id="pReset" class="secondary">Nulstil</button></div></div>
+</div>
+
+<div class="panel" id="p-trades">
+  <h1 class="hello">Handler</h1><p class="sub">Alle agenters handler med falske penge, samlet ét sted</p>
+  <div class="cards" id="tKpis"></div>
+  <div class="box"><h2>Bestilt til næste handelsdag</h2><div class="scroll" id="tNext"></div></div>
+  <div class="box"><h2>Gennemførte handler</h2>
+    <div class="row fields"><label>Agent <select id="tAgent"></select></label>
+    <label>Periode <select id="tPer"><option value="live">Siden live-start</option><option value="all">Også afprøvningen før</option></select></label></div>
+    <div class="scroll" id="tList"></div></div>
 </div>
 
 <div class="panel" id="p-advice">
