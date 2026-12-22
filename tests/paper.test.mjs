@@ -9,7 +9,8 @@ vm.runInContext(readFileSync(new URL('../paper.js', import.meta.url), 'utf8'), c
 const f = (name) => vm.runInContext(name, c);
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const B = 'IE00B4L5Y983';
-const day = (n) => new Date(Date.UTC(2025, 0, 1 + n)).toISOString().slice(0, 10);
+// Handelsdag nr. n: kun hverdage, fra mandag 6. januar 2025
+const day = (n) => new Date(Date.UTC(2025, 0, 6 + Math.floor(n / 5) * 7 + (n % 5))).toISOString().slice(0, 10);
 const ser = (g, n = 420) => Array.from({ length: n }, (_, i) => ({ d: day(i), p: g(i) }));
 const run = (key, hist, cfg, x = {}) => plain(f('paperRun')(key, f('paperMarket')(hist, x.ohlc, x.kinds || { A: 'aktie', C: 'aktie' }, x.before), { start: day(260), fee: 0.1, minFee: 0, spread: 0, ...cfg }));
 const dipSer = ser((i) => (i < 300 ? 100 + i * 0.5 : i < 305 ? 250 - (i - 299) * 5 : 225 - (i - 304) * 3));
@@ -43,12 +44,12 @@ test('trend: sælger under gennemsnittet. momentum: vælger den stigende', () =>
   const m = run('momentum', { A: ser((i) => 100 + i), C: ser((i) => 900 - i) }, {});
   assert.deepEqual(m.positions.map((p) => p.isin), ['A']);
 });
-test('månedsspar køber en tolvtedel pr. måned. rebalancering rammer 60/40', () => {
+test('månedsspar køber en tolvtedel pr. måned. rebalancering: højst 10 % i én aktie', () => {
   const h = { A: ser(() => 50), [B]: ser(() => 100) };
   const m = run('maaned', h, { fee: 0 });
   assert.ok(m.trades.length >= 4 && m.trades.every((t) => Math.abs(t.value - 100000 / 12) < 0.01));
   const r = run('rebalancering', h, { fee: 0 });
-  assert.deepEqual(r.positions.map((p) => Math.round(p.value)), [60000, 40000]);
+  assert.deepEqual(r.positions.map((p) => Math.round(p.value)), [90000, 10000]);
   assert.equal(r.trades.length, 2);
 });
 test('mønstre: hammer, engulfing, stjerner og ingen uden OHLC', () => {
@@ -65,6 +66,11 @@ test('månedlige kurser og dagens ufærdige kurs bruges ikke', () => {
   const m = f('paperMarket')({ A: [...old, ...ser(() => 100)] }, null, {}, day(419));
   assert.equal(m.S.A.d[0], day(0));
   assert.equal(m.S.A.d.at(-1), day(418));
+});
+test('weekendpunkter og næsten værdiløse papirer sorteres fra', () => {
+  const m = f('paperMarket')({ A: [...ser(() => 100), { d: '2025-02-01', p: 100 }], C: ser(() => 0.0001) }, null, {});
+  assert.deepEqual(plain(m.ids), ['A']);
+  assert.equal(m.S.A.d.length, 420);
 });
 test('afkast siden live-start og rensning af indstillinger', () => {
   const h = { A: ser(() => 50), [B]: ser((i) => 100 + i) };
