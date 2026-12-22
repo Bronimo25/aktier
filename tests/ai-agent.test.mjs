@@ -1,7 +1,7 @@
 // AI-agentens regnskab og grænser, med opdigtede kurser. Kør: cd tests && node --test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { accept, advance, equity, fee, fresh, learn, market, table, usd } from '../supabase/functions/aktie-ai-agent/engine.js';
+import { accept, advance, critique, equity, fee, fresh, learn, market, table, usd } from '../supabase/functions/aktie-ai-agent/engine.js';
 
 const day = (n) => new Date(Date.UTC(2026, 0, 5 + Math.floor(n / 5) * 7 + (n % 5))).toISOString().slice(0, 10);
 const bars = (g, n = 300) => Array.from({ length: n }, (_, i) => [day(i), g(i), g(i), g(i), g(i)]);
@@ -57,4 +57,8 @@ test('udbytte og erfaring: resultatet tæller udbytte med, og kun lukkede positi
   assert.equal(learn(z, []).closed.length, 1);
   const l = learn(z, [{ symbol: 'B', fremover: 'x' }, { symbol: 'A.CO', troede: 'a', skete: 'b', fremover: 'c' }]);
   assert.deepEqual([l.rows.length, l.rows[0].symbol, l.closed.length], [1, 'A.CO', 0]);
+});
+test('kritik: kun foreslåede aktier, kendt alvor og rigtige links', () => {
+  const k = critique({ samlet: 'x', punkter: [{ symbol: 'GME', imod: 'nej', alvor: 'hoej' }, { symbol: 'A.CO', imod: 'dyr', alvor: 'vild', kilder: ['javascript:1', 'https://a.dk/b'] }] }, [{ symbol: 'A.CO' }, { symbol: 'B' }]);
+  assert.deepEqual(k, { samlet: 'x', punkter: [{ symbol: 'A.CO', imod: 'dyr', alvor: 'mellem', src: ['https://a.dk/b'] }] });
 });

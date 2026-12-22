@@ -79,6 +79,15 @@ export function learn(state, given) {
   return { rows, closed: left };
 }
 
+/* Kritikken renses: kun punkter om de foreslåede handler */
+export function critique(x, orders) {
+  const T = (v, n) => String(v || '').trim().slice(0, n);
+  return { samlet: T(x?.samlet, 800), punkter: orders.flatMap((o) => {
+    const p = (Array.isArray(x?.punkter) ? x.punkter : []).find((q) => q?.symbol === o.symbol); if (!p) return [];
+    return [{ symbol: o.symbol, imod: T(p.imod, 600), alvor: ['lav', 'mellem', 'hoej'].includes(p.alvor) ? p.alvor : 'mellem', src: (Array.isArray(p.kilder) ? p.kilder : []).filter((u) => /^https?:\/\/\S+$/.test(u)).slice(0, 4) }];
+  }) };
+}
+
 /* Tal pr. aktie til modellen */
 export function table(M) {
   const L = ['symbol;navn;region;1d%;5d%;1m%;3m%;12m%;over 200d-snit%;fra 52u-top%;RSI14;udsving%/år;udbytte%/år'];

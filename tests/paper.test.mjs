@@ -115,14 +115,15 @@ test('udbytte går til den, der ejede aktien dagen før, og tæller i værdien',
 });
 test('alarm: gamle kurser, stille aktie og AI-agent, der hænger', () => {
   const h = (x, now) => plain(f('paperHealth')({ now: new Date(now), ...x })), u = (up, last = '2026-12-22', name = 'A') => ({ name, updated_at: up, bars: [['2026-12-21', 1, 1, 1, 1], [last, 1, 1, 1, 1]] });
-  const ai = (x) => ({ log: [{ d: '2026-12-22', syn: 'x' }], state: { last: '2026-12-22' }, venter: null, updated_at: '2026-12-23T06:45:00Z', ...x }), ok = [u('2026-12-23T05:30:20Z')];
-  assert.deepEqual(h({ list: ok, ai: ai() }, '2026-12-23T12:00:00Z'), []);
-  assert.deepEqual(h({ list: ok, ai: ai({ state: { last: '2026-12-21' } }) }, '2026-12-23T06:10:00Z'), []);
-  assert.match(h({ list: ok, ai: ai({ state: { last: '2026-12-21' } }) }, '2026-12-23T12:00:00Z')[0], /ikke kørt/);
-  assert.match(h({ list: ok, ai: ai() }, '2026-12-24T12:00:00Z')[0], /ikke hentet/);
-  assert.deepEqual(h({ list: [u('2026-12-26T05:30:20Z')], ai: ai() }, '2026-12-28T12:00:00Z'), []);
-  assert.match(h({ list: [...ok, u('2026-12-23T05:30:20Z', '2026-12-01', 'Stille')], ai: ai() }, '2026-12-23T12:00:00Z')[0], /Stille/);
-  assert.match(h({ list: ok, ai: ai({ venter: 'b' }) }, '2026-12-23T12:00:00Z')[0], /ventet/);
-  assert.match(h({ list: ok, ai: ai({ log: [{ d: '2026-12-22', fejl: 'Nej' }] }) }, '2026-12-23T12:00:00Z')[0], /Nej/);
-  assert.equal(h({ list: [], ai: null }, '2026-12-23T12:00:00Z').length, 1);
+  const ai = (x) => ({ name: 'AI-agent', aktiv: true, log: [{ d: '2026-12-22', syn: 'x' }], state: { last: '2026-12-22' }, venter: null, updated_at: '2026-12-23T06:45:00Z', ...x }), ok = [u('2026-12-23T05:30:20Z')];
+  assert.deepEqual(h({ list: ok, ais: [ai()] }, '2026-12-23T12:00:00Z'), []);
+  assert.deepEqual(h({ list: ok, ais: [ai({ state: { last: '2026-12-21' } })] }, '2026-12-23T06:10:00Z'), []);
+  assert.match(h({ list: ok, ais: [ai({ state: { last: '2026-12-21' } })] }, '2026-12-23T12:00:00Z')[0], /ikke kørt/);
+  assert.match(h({ list: ok, ais: [ai()] }, '2026-12-24T12:00:00Z')[0], /ikke hentet/);
+  assert.deepEqual(h({ list: [u('2026-12-26T05:30:20Z')], ais: [ai()] }, '2026-12-28T12:00:00Z'), []);
+  assert.match(h({ list: [...ok, u('2026-12-23T05:30:20Z', '2026-12-01', 'Stille')], ais: [ai()] }, '2026-12-23T12:00:00Z')[0], /Stille/);
+  assert.match(h({ list: ok, ais: [ai({ venter: 'b' })] }, '2026-12-23T12:00:00Z')[0], /ventet/);
+  assert.match(h({ list: ok, ais: [ai({ log: [{ d: '2026-12-22', fejl: 'Nej' }] })] }, '2026-12-23T12:00:00Z')[0], /Nej/);
+  assert.deepEqual(h({ list: ok, ais: [ai({ aktiv: false, log: [{ d: '2026-12-22', fejl: 'Nej' }] })] }, '2026-12-23T12:00:00Z'), []);
+  assert.equal(h({ list: [], ais: [] }, '2026-12-23T12:00:00Z').length, 1);
 });
