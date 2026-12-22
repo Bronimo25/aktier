@@ -14,19 +14,22 @@ function inMarketHours(d = new Date()) {
 async function quote(symbol: string) {
   const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=5d&interval=1d`, { headers: UA });
   if (!r.ok) throw new Error('HTTP ' + r.status);
-  const m = (await r.json())?.chart?.result?.[0]?.meta;
+  const res = (await r.json())?.chart?.result?.[0], m = res?.meta;
   if (!m || m.regularMarketPrice == null) throw new Error('ingen kurs');
-  return { price: m.regularMarketPrice as number, currency: m.currency as string };
+  const q = res.indicators?.quote?.[0] || {};
+  const bars = ((res.timestamp || []) as number[]).map((t, i) => ({ d: new Date(t * 1000).toISOString().slice(0, 10), c: q.close?.[i], o: q.open?.[i], h: q.high?.[i], l: q.low?.[i] })).filter((b) => b.c != null);
+  return { price: m.regularMarketPrice as number, currency: m.currency as string, bars };
 }
 function unit(c: string): [number, string] {
   if (c === 'GBp' || c === 'GBX') return [0.01, 'GBP'];
   if (c === 'ILA') return [0.01, 'ILS'];
   return [1, c];
 }
-const fxCache: Record<string, number | null> = {};
-async function fx(c: string): Promise<number | null> {
-  if (c === 'DKK') return 1;
-  if (!(c in fxCache)) { try { fxCache[c] = (await quote(`${c}DKK=X`)).price; } catch { fxCache[c] = null; } }
+type Fx = { last: number; days: { d: string; c: number }[] };
+const fxCache: Record<string, Fx | null> = {};
+async function fx(c: string): Promise<Fx | null> {
+  if (c === 'DKK') return { last: 1, days: [] };
+  if (!(c in fxCache)) { try { const q = await quote(`${c}DKK=X`); fxCache[c] = { last: q.price, days: q.bars }; } catch { fxCache[c] = null; } }
   return fxCache[c];
 }
 
@@ -52,10 +55,22 @@ Deno.serve(async (req) => {
           const [mult, cur] = unit(q.currency);
           const f = await fx(cur);
           if (!f) throw new Error('valuta ' + q.currency);
-          const dkk = Math.round(q.price * mult * f * 10000) / 10000;
+          const dkk = Math.round(q.price * mult * f.last * 10000) / 10000;
           const { error: e1 } = await sb.from('aktie_securities').update({ price: dkk, price_currency: 'DKK', price_date: today, price_source: r.price_source === 'benchmark' ? 'benchmark' : 'yahoo', updated_at: now }).eq('isin', r.isin);
           if (e1) throw e1;
-          const { error: e2 } = await sb.from('aktie_price_history').upsert({ isin: r.isin, price_date: today, price: dkk, source: 'yahoo' }, { onConflict: 'isin,price_date' });
+          // De seneste dage skrives igen: amerikanske børser lukker først efter dagens sidste hentning.
+          const fxOn = (d: string) => f.days.filter((x) => x.d <= d).pop()?.c ?? (cur === 'DKK' ? 1 : null);
+          const hist: any[] = [];
+          let todayBar: any = { open: null, high: null, low: null };
+          for (const b of q.bars) {
+            const k = b.d === today ? f.last : fxOn(b.d);
+            if (k == null || b.d > today) continue;
+            const v = (n: number | null | undefined) => (n == null ? null : Math.round(n * mult * k * 10000) / 10000);
+            const ohl = { open: v(b.o), high: v(b.h), low: v(b.l) };
+            if (b.d === today) todayBar = ohl; else hist.push({ isin: r.isin, price_date: b.d, price: v(b.c), ...ohl, source: 'yahoo' });
+          }
+          hist.push({ isin: r.isin, price_date: today, price: dkk, ...todayBar, source: 'yahoo' });
+          const { error: e2 } = await sb.from('aktie_price_history').upsert(hist, { onConflict: 'isin,price_date' });
           if (e2) throw e2;
           ok++;
         } catch (e) { fail.push(`${r.symbol}: ${String((e as Error).message || e)}`); }

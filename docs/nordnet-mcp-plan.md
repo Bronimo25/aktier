@@ -37,6 +37,15 @@ En agent leder efter klassiske mønstre i daglige kurser: hammer, bullish/bearis
 - Mønstre bruges kun på enkeltaktier, som betaen alligevel kan handle, og som er på en tilladt konto.
 - Handel: samme spor som alt andet. Agenten laver kun forslag, og du godkender hver ordre. Før noget tændes, kan mønstrene backtestes på historikken, så du kan se, om de overhovedet har virket på dine papirer.
 
+## 2d. Papirhandel (`agenter.html`, egen side)
+Seks agenter handler med falske penge på de kurser, appen allerede henter: kursmønster, trend, dip-køber, momentum, rebalancering og månedsspar. To agenter giver kun råd om de rigtige beholdninger: risiko-vagt og skatte-agent. Ingen AI-kald.
+- `paper.js` afspiller hele forløbet fra startdatoen, når siden åbnes. Der gemmes kun indstillinger (`aktie_state`, nøgle `paper`), ingen handler.
+- Signal på dagens lukkekurs, handel til den næste. Dagens ufærdige kurs og den ældre månedlige historik bruges ikke.
+- Kurtage med minimum, valutaveksling og et skønnet spread er trukket fra. Udbytte og skat er ikke med.
+- Tiden før `live` er en afprøvning på gamle kurser af papirer, ejerne selv har valgt, og ser derfor for god ud. «Siden live-start» er den ærlige måling.
+- Kursmønster-agenten kræver migrationen `20261222200000_aktie_ohlc.sql` og de nye versioner af `aktie-prices` og `aktie-prices-cron`, i den rækkefølge. Tryk derefter «Opdatér kurser» én gang.
+- Daytrading er sat på pause efter Runes ønske.
+
 ## 3. Handel: godkendelse som standard
 1. Standard er `approval`: agenten laver kun ordreforslag. Rune ser dem under «Handlinger» og trykker Godkend/Afvis. Først ved godkendelse sendes ordren (via MCP-handelsværktøjet, når det er slået til).
 2. Hårde regler, der gælder altid og tjekkes på serveren før en ordre sendes (se `orders.js`): kun aktier (ETF/fond afvises), kun depoter Rune har tilladt, beløbsgrænse pr. ordre og pr. dag, ingen køb uden dækning, forslag udløber efter 24 t.
@@ -51,7 +60,7 @@ En agent leder efter klassiske mønstre i daglige kurser: hammer, bullish/bearis
 5. Handel via godkendelse. Autonomi først efter særskilt ja.
 
 ## Indstillinger i appen
-Fanen Opsætning har boksen «Handel og agenter»: beløb pr. ordre og pr. dag (standard 5.000 og 10.000 kr.), tærskler for agenterne og afkrydsning af, hvilke konti der må handles på (børnekonti er fra som standard). Gemmes i `aktie_state` (nøgle `handel`). Autonomi kan ikke slås til her.
+Agentsiden har fanen «Regler & grænser»: beløb pr. ordre og pr. dag (standard 5.000 og 10.000 kr.), tærskler for agenterne og afkrydsning af, hvilke konti der må handles på (børnekonti er fra som standard). Gemmes i `aktie_state` (nøgle `handel`). Autonomi kan ikke slås til her.
 
 ## Åbne punkter (Rune)
 - Tilmeld betaen: mcp.beta@nordnet.dk.
