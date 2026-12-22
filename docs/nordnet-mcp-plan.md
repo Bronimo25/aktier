@@ -42,6 +42,8 @@ Seks agenter handler med falske penge på de kurser, appen allerede henter: kurs
 
 AI-agenten er den syvende, der handler. Claude Sonnet læser kurser, nyheder og regnskaber hver handelsdag og beslutter selv, med falske penge. Koden og ikke modellen håndhæver grænserne: kun aktier på listen, højst 10 % pr. aktie, 10 aktier og 5 ordrer om dagen, ingen gearing. Den måles kun fremad, fordi modellen kan kende gamle kurser. Den har ingen adgang til Nordnet eller de rigtige konti. Når en position er solgt, skriver den, hvad den troede, hvad der skete, og hvad den gør fremover. De seneste 60 erfaringer læses hver morgen.
 
+Fælles sikring for alle agenter undtagen rebalancering og månedsspar: aktier med over 25 % udsving om året får mindre plads (ned til 3 %), og en nødbremse stopper nye køb i mindst 5 handelsdage, når porteføljen falder 5 % på en uge eller 10 % på en måned. Reglen skal også gælde, før der foreslås rigtige ordrer.
+
 «AI med kritiker» er en ekstra AI-agent med egen portefølje og samme grænser. Den laver et udkast, en anden AI finder de bedste grunde til at lade være, og så beslutter den. Sammenligningen med AI-agenten viser, om kritikken gør en forskel. Begge kan sættes på pause på siden.
 
 Udbytte lægges til hos alle agenter før skat den dag, aktien handles uden ret til det, så de kan sammenlignes med IWDA, der geninvesterer. `paperHealth` i `paper.js` viser en advarsel øverst på siden, hvis kurser eller AI-agent går i stå.

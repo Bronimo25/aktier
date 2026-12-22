@@ -127,3 +127,31 @@ test('alarm: gamle kurser, stille aktie og AI-agent, der hænger', () => {
   assert.deepEqual(h({ list: ok, ais: [ai({ aktiv: false, log: [{ d: '2026-12-22', fejl: 'Nej' }] })] }, '2026-12-23T12:00:00Z'), []);
   assert.equal(h({ list: [], ais: [] }, '2026-12-23T12:00:00Z').length, 1);
 });
+
+test('gemte rækker: kun fra live-start og kun dage med færdige kurser', () => {
+  const M = f('paperMarket')({ A: dipSer }, {}, { A: 'aktie' }), live = day(301), r = f('paperRun')('dip', M, { start: day(260), live, fee: 0.1, minFee: 0, spread: 0 });
+  const list = [{ bars: [[day(309)], [day(310)]] }, { bars: [[day(308)]] }], L = plain(f('paperLog')({ dip: r, x: { ok: false, cfg: {} } }, list, day(400)));
+  assert.equal(L[0].d, live); assert.equal(L.at(-1).d, day(310)); assert.equal(L.length, 10);
+  const buy = L.flatMap((x) => x.handler).find((t) => t.side === 'buy'); assert.ok(buy && buy.reason && !('d' in buy));
+  assert.equal(L[0].version, 1); assert.equal(L[0].regler.live, live);
+  assert.equal(plain(f('paperLog')({ dip: r }, list, day(310))).at(-1).d, day(309));
+});
+
+test('størrelse efter udsving: rolig aktie fuld plads, urolig mindre, aldrig under 30 %', () => {
+  const s = f('paperSize'); assert.equal(s(20), 1); assert.equal(s(50), 0.5); assert.equal(s(500), 0.3); assert.equal(s(null), 1);
+  const p = Array.from({ length: 80 }, (_, i) => (i % 2 ? 101 : 100)), v = f('paperVol')(p); assert.equal(v[59], null); assert.ok(Math.abs(v[79] - Math.log(1.01) * Math.sqrt(252) * 100) < 1e-6);
+});
+test('nødbremse: udløses, holder 5 dage og slipper igen', () => {
+  const b = f('paperBrake'); assert.equal(b([100, 99, 96], null), null);
+  let eq = [100, 95], x = b(eq, null); assert.equal(x.left, 5);
+  let n = 0; while (x && n < 50) { eq.push(95); x = b(eq, x); n++; } assert.equal(n, 9); // 5 dage i vinduet og så 5 rolige, hvor den sidste slipper
+  assert.match(b([100, 98, 96, 94.9, 93, 92, 91.5, 91, 89.5], null).why, /måned/);
+});
+test('nødbremsen stopper køb hos de aktive agenter, men ikke månedsspar', () => {
+  const crash = ser((i) => (i < 300 ? 100 + i * 0.5 : 250 - (i - 299) * 4)), h = Object.fromEntries(['A', 'C', 'D', 'E', 'F', 'G'].map((k) => [k, crash])); h[B] = ser((i) => 100 - (i > 300 ? (i - 300) * 0.8 : 0), 380);
+  const kinds = Object.fromEntries(Object.keys(h).map((k) => [k, 'aktie'])); kinds[B] = 'etf';
+  const r = run('dip', h, { maxPct: 16 }, { kinds }), eq = r.equity; let brk = null; const on = {};
+  eq.forEach((e, i) => { brk = f('paperBrake')(eq.slice(Math.max(0, i - 21), i + 1).map((q) => q.v), brk); if (brk && eq[i + 1]) on[eq[i + 1].d] = 1; });
+  assert.ok(Object.keys(on).length > 3); assert.ok(r.trades.every((t) => t.side === 'sell' || !on[t.d]));
+  assert.equal(run('maaned', h, {}, { kinds }).brake, null);
+});
