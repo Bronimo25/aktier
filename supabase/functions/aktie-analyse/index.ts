@@ -61,8 +61,9 @@ async function ask(key: string, summary: unknown, extra: string) {
     method: 'POST',
     headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify({
-      model: 'claude-sonnet-5-5',
-      max_tokens: 8000,
+      model: 'claude-sonnet-5-6',
+      max_tokens: 16000, // tænkning tæller med
+      output_config: { effort: 'medium' },
       system: SYSTEM + extra,
       messages: [{ role: 'user', content: 'Her er resuméet af porteføljen (DKK):\n' + JSON.stringify(summary) }],
     }),
