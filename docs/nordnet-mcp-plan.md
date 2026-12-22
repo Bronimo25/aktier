@@ -30,6 +30,13 @@ Agenterne er regelbaserede: faste, læsbare regler med tærskler i `aktie_rules`
 - Skat pr. kontotype: ETF'er og aktier placeres på den konto, hvor skatten er lavest (ASK, aldersopsparing, frie midler); realisation på frie midler vurderes mod skat og progressionsgrænse.
 - Ingen gearing og ingen derivater. Forslag gives kun med kontekst, ikke som personlig investeringsrådgivning.
 
+## 2c. Teknisk analyse: kursmønstre (fx hammer, drop)
+En agent leder efter klassiske mønstre i daglige kurser: hammer, bullish/bearish engulfing, morning/evening star, doji, store kursfald (drop) og gap, evt. sammen med glidende gennemsnit og RSI. Mønstrene er definerede i kode med faste kriterier, så det samme mønster altid giver samme svar.
+- Data: mønstre kræver åbning, højeste, laveste og lukkekurs (OHLC). `aktie_price_history` har i dag kun lukkekurser, så `aktie-prices` skal udvides med OHLC fra Yahoo.
+- Forbehold: mønstre er svage signaler, og forskningen er blandet. Hvert forslag viser mønster, dato, kriterier og en tydelig advarsel. Mønstre må ikke alene udløse et køb eller salg. De tæller kun som ét input sammen med reglerne i 2b (position, spredning, omkostning, skat).
+- Mønstre bruges kun på enkeltaktier, som betaen alligevel kan handle, og som er på en tilladt konto.
+- Handel: samme spor som alt andet. Agenten laver kun forslag, og du godkender hver ordre. Før noget tændes, kan mønstrene backtestes på historikken, så du kan se, om de overhovedet har virket på dine papirer.
+
 ## 3. Handel: godkendelse som standard
 1. Standard er `approval`: agenten laver kun ordreforslag. Rune ser dem under «Handlinger» og trykker Godkend/Afvis. Først ved godkendelse sendes ordren (via MCP-handelsværktøjet, når det er slået til).
 2. Hårde regler, der gælder altid og tjekkes på serveren før en ordre sendes (se `orders.js`): kun aktier (ETF/fond afvises), kun depoter Rune har tilladt, beløbsgrænse pr. ordre og pr. dag, ingen køb uden dækning, forslag udløber efter 24 t.
