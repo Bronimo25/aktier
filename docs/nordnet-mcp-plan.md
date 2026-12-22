@@ -40,7 +40,9 @@ En agent leder efter klassiske mønstre i daglige kurser: hammer, bullish/bearis
 ## 2d. Papirhandel (`agenter.html`, egen side)
 Seks agenter handler med falske penge på de kurser, appen allerede henter: kursmønster, trend, dip-køber, momentum, rebalancering og månedsspar. To agenter giver kun råd om de rigtige beholdninger: risiko-vagt og skatte-agent. Ingen AI-kald.
 
-AI-agenten er den syvende, der handler. Claude Sonnet læser kurser, nyheder og regnskaber hver handelsdag og beslutter selv, med falske penge. Koden og ikke modellen håndhæver grænserne: kun aktier på listen, højst 10 % pr. aktie, 10 aktier og 5 ordrer om dagen, ingen gearing. Den måles kun fremad, fordi modellen kan kende gamle kurser. Den har ingen adgang til Nordnet eller de rigtige konti.
+AI-agenten er den syvende, der handler. Claude Sonnet læser kurser, nyheder og regnskaber hver handelsdag og beslutter selv, med falske penge. Koden og ikke modellen håndhæver grænserne: kun aktier på listen, højst 10 % pr. aktie, 10 aktier og 5 ordrer om dagen, ingen gearing. Den måles kun fremad, fordi modellen kan kende gamle kurser. Den har ingen adgang til Nordnet eller de rigtige konti. Når en position er solgt, skriver den, hvad den troede, hvad der skete, og hvad den gør fremover. De seneste 60 erfaringer læses hver morgen.
+
+Udbytte lægges til hos alle agenter før skat den dag, aktien handles uden ret til det, så de kan sammenlignes med IWDA, der geninvesterer. `paperHealth` i `paper.js` viser en advarsel øverst på siden, hvis kurser eller AI-agent går i stå.
 - `paper.js` afspiller hele forløbet fra startdatoen, når siden åbnes. Der gemmes kun indstillinger (`aktie_state`, nøgle `paper`), ingen handler.
 - Signal på dagens lukkekurs, handel til den næste. Dagens ufærdige kurs og den ældre månedlige historik bruges ikke.
 - Kurtage med minimum, valutaveksling og et skønnet spread er trukket fra. Udbytte og skat er ikke med.

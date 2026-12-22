@@ -39,10 +39,10 @@ async function loadOhlc(){const o={};let from=0;
   try{for(;;){const{data,error}=await sb.from('aktie_price_history').select('isin,price_date,open,high,low').not('open','is',null).order('isin').order('price_date').range(from,from+999);if(error)throw error;
     data.forEach(r=>{(o[r.isin]=o[r.isin]||{})[r.price_date]=[+r.open,+r.high,+r.low]});if(data.length<1000)break;from+=1000}}catch(e){console.warn('ohlc',e);return{}}return o}
 /* Aktielisten til papirhandel (C25 og store udenlandske), adskilt fra porteføljen */
-async function loadUniverse(){const{data,error}=await sb.from('aktie_paper_universe').select('symbol,name,bars').order('symbol');if(error){console.warn('aktieliste',error);return[]}return data}
+async function loadUniverse(){const{data,error}=await sb.from('aktie_paper_universe').select('symbol,name,bars,divs,updated_at').order('symbol');if(error){console.warn('aktieliste',error);return[]}return data}
 /* AI-agenten kører på serveren og skriver selv sin dagbog. Her læses den kun. */
-async function loadAi(){try{const[log,st]=await Promise.all([fetchAll('aktie_ai_log','*','d'),sb.from('aktie_ai_agent').select('state').eq('id',1)]);if(st.error)throw st.error;
-  return st.data[0]&&st.data[0].state?{log,state:st.data[0].state}:null}catch(e){console.warn('ai-agent',e);return null}}
+async function loadAi(){try{const[log,laer,st]=await Promise.all([fetchAll('aktie_ai_log','*','d'),fetchAll('aktie_ai_laering','*','solgt,symbol'),sb.from('aktie_ai_agent').select('state,updated_at,venter:busy->>batch').eq('id',1)]);if(st.error)throw st.error;
+  return st.data[0]&&st.data[0].state?{log,laer,...st.data[0]}:null}catch(e){console.warn('ai-agent',e);return null}}
 async function saveState(k){const{error}=await sb.from('aktie_state').upsert({key:k,value:PS[k]===undefined?null:PS[k],updated_at:new Date().toISOString()});
   BronimoSheet.toast(error?'Kunne ikke gemme: '+error.message:'Gemt',4000)}
 
@@ -67,13 +67,14 @@ $('pReset').onclick=()=>{PS.paper=freshPaper();results=null;saveState('paper');r
 const dk=d=>d?new Date(d+'T12:00:00').toLocaleDateString('da-DK',{day:'numeric',month:'short',year:'numeric'}):'–';
 function runAll(){
   const U=paperUniverse(Object.values(secs),hist,ohlc,universe);names=U.names;
-  const M=paperMarket(U.hist,U.ohlc,U.kinds,today(),U.symbols),R={};for(const k in PAPER_AGENTS)R[k]=paperRun(k,M,PS.paper);
+  const M=paperMarket(U.hist,U.ohlc,U.kinds,today(),U.symbols,U.divs),R={};for(const k in PAPER_AGENTS)R[k]=paperRun(k,M,PS.paper);
   if(ai)R.ai=aiResult(ai,PS.paper);
   const ref=Object.values(R).find(r=>r.ok),b=M.S[BENCH];let bench=[],bRet=null,bLive=null;
   if(ref&&b){let k=-1,b0=null,bl=null;bench=ref.equity.map(e=>{while(k+1<b.d.length&&b.d[k+1]<=e.d)k++;if(k<0)return null;if(b0==null)b0=b.p[k];if(ref.cfg.live&&e.d<ref.cfg.live)bl=b.p[k];return ref.cfg.capital*b.p[k]/b0});
     const p=b.p[k];if(b0){bRet=p/b0-1;if(ref.cfg.live&&ref.equity[ref.equity.length-1].d>=ref.cfg.live)bLive=p/(bl||b0)-1}}
   results={M,R,ref,bench,bRet,bLive}}
 function renderPaper(){
+  $('health').innerHTML=paperHealth({list:universe,ai,now:new Date()}).map(w=>`<div class="tip bad"><div><b>Noget er gået i stå</b>${esc(w)}</div></div>`).join('');
   if(!results)runAll();const{M,R,ref,bench,bRet,bLive}=results,c=paperCfg(PS.paper);
   for(const i in PF)if(document.activeElement!==$(i))$(i).value=c[PF[i]]??'';
   if(!ref){$('status').textContent=Object.values(R)[0].why;return}
@@ -92,7 +93,7 @@ function renderPaper(){
   drawChart();renderPicked();
   $('pNote').innerHTML=`<b>Tiden før ${dk(c.live)} er en afprøvning på gamle kurser.</b> Den ser for god ud, fordi agenterne vælger mellem jeres egne papirer og selskaber, vi i dag ved er blevet store. «Siden live-start» er den ærlige måling, for der kendte ingen kurserne på forhånd. Den skal bruge flere måneder, før den siger noget.<br><br>
     <b>AI-agenten kan kun måles fremad.</b> En AI kan kende gamle kurser i forvejen, så den har ingen afprøvning bagud. Dens dagbog kan ikke regnes om, og den følger ikke indstillingerne herunder.<br><br>
-    De andre agenter følger faste regler uden AI. De ser dagens lukkekurs og handler til den næste. Kurtage, minimumskurtage, valutaveksling og et skønnet spread er trukket fra. Udbytte og skat er ikke med. Reglerne regnes igennem, når siden åbnes, så ingen dage bliver sprunget over. Det er ikke investeringsrådgivning.`}
+    De andre agenter følger faste regler uden AI. De ser dagens lukkekurs og handler til den næste. Kurtage, minimumskurtage, valutaveksling og et skønnet spread er trukket fra. Udbytte fra aktierne på listen er lagt til før skat, den dag aktien handles uden ret til det. Skat er ikke med. Reglerne regnes igennem, når siden åbnes, så ingen dage bliver sprunget over. Det er ikke investeringsrådgivning.`}
 $('pAgents').onclick=e=>{const t=e.target.closest('tr[data-a]');if(t){picked=t.dataset.a;renderPaper()}};
 const chartOpts=main=>{const mut=cv('--muted');return{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
     plugins:{legend:{position:'bottom',labels:{usePointStyle:true,pointStyle:'line',color:mut,filter:i=>i.text===main||i.text.startsWith('Verdens')}},tooltip:{itemSort:(a,b)=>b.parsed.y-a.parsed.y,callbacks:{title:t=>dk(t[0].label),label:x=>x.dataset.label+': '+kr(x.parsed.y)}}},
@@ -109,7 +110,7 @@ function renderPicked(){
   const r=results.R[picked],A=AG[picked];let h=`<h2>${esc(A.name)}</h2><p class="muted">${esc(A.text)}</p>`;
   if(!r.ok){$('pDetail').innerHTML=h+`<p>${esc(r.why)}.</p>`;return}
   if(r.pending.length)h+='<h3>Næste handelsdag</h3><ul>'+r.pending.map(o=>`<li><b>${o.side==='buy'?'Køb':'Sælg'} ${esc(nam(o.isin))}:</b> ${esc(o.reason)}</li>`).join('')+'</ul>';
-  h+=`<h3>Beholdning</h3><div class="scroll"><table><tr><th>Værdipapir</th><th>Købt</th><th class="n">Værdi</th><th class="n">Gevinst</th></tr>${r.positions.map(p=>`<tr><td>${esc(nam(p.isin))}</td><td>${dk(p.since)}</td><td class="n">${kr(p.value)}</td><td class="n ${cls(p.gain)}">${kr(p.gain)}</td></tr>`).join('')}<tr><td>Kontanter</td><td></td><td class="n">${kr(Math.max(0,r.cash))}</td><td></td></tr></table></div>`;
+  h+=`<h3>Beholdning</h3><div class="scroll"><table><tr><th>Værdipapir</th><th>Købt</th><th class="n">Værdi</th><th class="n">Gevinst</th></tr>${r.positions.map(p=>`<tr><td>${esc(nam(p.isin))}</td><td>${dk(p.since)}</td><td class="n">${kr(p.value)}</td><td class="n ${cls(p.gain)}">${kr(p.gain)}</td></tr>`).join('')}<tr><td>Kontanter</td><td></td><td class="n">${kr(Math.max(0,r.cash))}</td><td></td></tr></table></div><p class="muted">Modtaget udbytte: ${kr(r.stats.divs)}</p>`;
   h+=`<h3>Handler og begrundelser</h3>${r.trades.length?`<div class="scroll"><table><tr><th>Dato</th><th>Handel</th><th>Værdipapir</th><th class="n">Beløb</th><th class="n">Resultat</th><th>Begrundelse</th></tr>${r.trades.slice(-100).reverse().map(t=>`<tr><td style="white-space:nowrap">${dk(t.d)}</td><td>${t.side==='buy'?'Køb':'Salg'}</td><td>${esc(nam(t.isin))}</td><td class="n">${kr(t.value)}</td><td class="n ${cls(t.pnl)}">${t.pnl==null?'':kr(t.pnl)}</td><td>${esc(t.reason)}</td></tr>`).join('')}</table></div>${r.trades.length>100?`<p class="muted">Viser de seneste 100 af ${r.trades.length}.</p>`:''}`:'<p class="muted">Ingen handler endnu.</p>'}`;
   $('pDetail').innerHTML=h}
 
@@ -127,7 +128,8 @@ function renderAi(){
   const month=today().slice(0,7),cost=ai.log.filter(l=>l.d.startsWith(month)).reduce((s,l)=>s+(+l.usd||0),0);
   let h=`<h2>${AG.ai.name}</h2><p class="muted">${esc(AG.ai.text)}</p>`;
   if(k.length)h+='<h3>Næste handelsdag</h3><ul>'+k.map(o=>`<li><b>${o.side==='koeb'?'Køb':'Sælg'} ${esc(nam(o.symbol))} (${fmt(o.andel)} % af ${o.side==='koeb'?'porteføljen':'positionen'}):</b> ${esc(o.reason)}${src(o)?`<br><span class="muted">Kilder: ${src(o)}</span>`:''}</li>`).join('')+'</ul>';
-  h+=`<h3>Beholdning</h3><div class="scroll"><table><tr><th>Værdipapir</th><th>Købt</th><th class="n">Værdi</th><th class="n">Gevinst</th></tr>${Object.entries(ai.state.pos||{}).map(([s,p])=>`<tr><td>${esc(nam(s))}</td><td>${dk(p.since)}</td><td class="n">${kr(p.qty*p.mark*f)}</td><td class="n ${cls(p.qty*p.mark-p.cost)}">${kr((p.qty*p.mark-p.cost)*f)}</td></tr>`).join('')}<tr><td>Kontanter</td><td></td><td class="n">${kr(ai.state.cash*f)}</td><td></td></tr></table></div>`;
+  h+=`<h3>Beholdning</h3><div class="scroll"><table><tr><th>Værdipapir</th><th>Købt</th><th class="n">Værdi</th><th class="n">Gevinst</th></tr>${Object.entries(ai.state.pos||{}).map(([s,p])=>`<tr><td>${esc(nam(s))}</td><td>${dk(p.since)}</td><td class="n">${kr(p.qty*p.mark*f)}</td><td class="n ${cls(p.qty*p.mark-p.cost)}">${kr((p.qty*p.mark-p.cost)*f)}</td></tr>`).join('')}<tr><td>Kontanter</td><td></td><td class="n">${kr(ai.state.cash*f)}</td><td></td></tr></table></div><p class="muted">Modtaget udbytte: ${kr(r.stats.divs)}</p>`;
+  h+='<h3>Det har den lært</h3>'+([...ai.laer].reverse().slice(0,30).map(x=>`<p><b>${esc(nam(x.symbol))}</b>, solgt ${dk(x.solgt)} <span class="${cls(x.resultat)}">${kr(x.resultat*f)}</span><br>${esc(x.troede)} ${esc(x.skete)}<br><b>Fremover:</b> ${esc(x.fremover)}</p>`).join('')||'<p class="muted">Ingen erfaringer endnu. Den skriver en, hver gang en position er solgt, og læser de seneste 60 hver morgen.</p>');
   h+='<h3>Dagbog</h3>'+(T.slice(0,30).map(l=>`<p><b>${dk(l.d)}</b><br>${l.fejl?`<span class="muted">Ingen beslutning den dag: ${esc(l.fejl)}</span>`:esc(l.syn)}${(l.ordrer||[]).length?`<br><span class="muted">Bestilte: ${l.ordrer.map(o=>(o.side==='koeb'?'køb ':'salg ')+esc(nam(o.symbol))).join(', ')}</span>`:l.fejl?'':'<br><span class="muted">Ingen nye ordrer.</span>'}</p>`).join('')||'<p class="muted">Første analyse er på vej.</p>');
   if(r.trades.length)h+=`<h3>Handler og begrundelser</h3><div class="scroll"><table><tr><th>Dato</th><th>Handel</th><th>Værdipapir</th><th class="n">Beløb</th><th class="n">Resultat</th><th>Begrundelse</th></tr>${r.trades.slice(-100).reverse().map(t=>`<tr><td style="white-space:nowrap">${dk(t.d)}</td><td>${t.side==='koeb'?'Køb':'Salg'}</td><td>${esc(nam(t.symbol))}</td><td class="n">${kr(t.value*f)}</td><td class="n ${cls(t.pnl)}">${t.pnl==null?'':kr(t.pnl*f)}</td><td>${esc(t.reason)}</td></tr>`).join('')}</table></div>`;
   $('pDetail').innerHTML=h+`<p class="muted">Forbrug på Anthropic-nøglen denne måned: ca. ${fmt(cost,2)} dollar.</p>`}
