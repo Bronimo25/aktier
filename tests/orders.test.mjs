@@ -32,3 +32,18 @@ test('autonomi kræver eksplicit opt-in pr. depot', () => {
   assert.equal(check(o, { ...cfg, mode: 'autonomous' }, { now }).ok, false);
   assert.equal(check(o, { ...cfg, mode: 'autonomous', autonomousAccounts: ['a'] }, { now }).ok, true);
 });
+
+test('indstillinger: sikre standarder, børnekonti fra, ugyldige tal renses', () => {
+  const accs = [{ id: 'a', name: 'Depot' }, { id: 'b', name: 'Barn', child: true }, { id: 'c', name: '__skjult' }];
+  const cfgOf = (s) => JSON.parse(JSON.stringify(vm.runInContext('handelCfg', c)(s, accs)));
+  const d = cfgOf(null);
+  assert.deepEqual(d.allowedAccounts, ['a']);
+  assert.equal(d.maxPerOrder, 5000);
+  assert.equal(d.maxPerDay, 10000);
+  assert.equal(d.mode, 'approval');
+  const u = cfgOf({ maxPerOrder: -5, maxPerDay: 'abc', allowedAccounts: ['b', 'zzz'], mode: 'autonomous' });
+  assert.deepEqual(u.allowedAccounts, ['b']);
+  assert.equal(u.maxPerOrder, 5000);
+  assert.equal(u.maxPerDay, 10000);
+  assert.equal(u.mode, 'approval');
+});

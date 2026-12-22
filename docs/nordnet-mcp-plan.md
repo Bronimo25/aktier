@@ -50,7 +50,8 @@ En agent leder efter klassiske mønstre i daglige kurser: hammer, bullish/bearis
 4. Analyseagenter -> forslag + godkendelses-UI.
 5. Handel via godkendelse. Autonomi først efter særskilt ja.
 
+## Indstillinger i appen
+Fanen Opsætning har boksen «Handel og agenter»: beløb pr. ordre og pr. dag (standard 5.000 og 10.000 kr.), tærskler for agenterne og afkrydsning af, hvilke konti der må handles på (børnekonti er fra som standard). Gemmes i `aktie_state` (nøgle `handel`). Autonomi kan ikke slås til her.
+
 ## Åbne punkter (Rune)
 - Tilmeld betaen: mcp.beta@nordnet.dk.
-- Hvilke depoter må overhovedet handles på (formentlig ikke børnenes)?
-- Beløbsgrænser (pr. ordre og pr. dag), når handel tændes.

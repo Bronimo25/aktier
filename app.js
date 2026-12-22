@@ -489,7 +489,14 @@ document.addEventListener('change',e=>{const t=e.target;let hit=false;
   if(hit){if(t.dataset.psdone)savePS('done');else savePS();renderHandling()}});
 
 /* ---------- Setup ---------- */
-function renderSetup(holdings){
+function renderHandel(){
+  const c=handelCfg(PS.handel,accounts);
+  [['hMaxOrder',c.maxPerOrder],['hMaxDay',c.maxPerDay],['hStockPct',c.maxStockPct],['hSectorPct',c.maxSectorPct],['hRebal',c.rebalancePp]].forEach(([i,v])=>{$(i).value=v});
+  $('hAccs').innerHTML=accounts.filter(a=>!a.name.startsWith('__')).map(a=>`<label style="display:block"><input type="checkbox" data-h="${a.id}"${c.allowedAccounts.includes(a.id)?' checked':''}> ${esc(a.name)}${a.child?' <span class="chip mut">barn</span>':''}</label>`).join('')||'<p class="muted">Ingen konti.</p>';
+  $('hSave').onclick=()=>{PS.handel={maxPerOrder:+$('hMaxOrder').value,maxPerDay:+$('hMaxDay').value,maxStockPct:+$('hStockPct').value,maxSectorPct:+$('hSectorPct').value,rebalancePp:+$('hRebal').value,
+    allowedAccounts:[...document.querySelectorAll('[data-h]')].filter(x=>x.checked).map(x=>x.dataset.h)};savePS('handel');renderHandel();toast('Handelsindstillinger gemt')};
+  $('hReset').onclick=()=>{delete PS.handel;savePS('handel');renderHandel();toast('Nulstillet til standard')}}
+function renderSetup(holdings){renderHandel();
   $('accSetup').innerHTML=accounts.length?`<table><tr><th>Navn</th><th>Type</th><th>Ejer</th><th>Barn</th><th title="Kun aldersopsparing: højst 7 år til folkepensionsalderen giver højere årligt loft">≤ 7 år til pension</th><th>Nordnet-konto/depot (match)</th><th></th></tr>`+accounts.map(a=>`<tr><td><input value="${esc(a.name)}" data-a="${a.id}" data-f="name"></td><td><select data-a="${a.id}" data-f="account_type">${Object.entries(ACC_TYPES).map(([k,v])=>`<option value="${k}"${k===a.account_type?' selected':''}>${v}</option>`).join('')}</select></td><td><input value="${esc(a.owner)}" data-a="${a.id}" data-f="owner"></td><td><input type="checkbox" ${a.child?'checked':''} data-a="${a.id}" data-f="child" style="width:auto!important;min-width:0"></td><td>${a.account_type==='aldersopsparing'?`<input type="checkbox" ${a.near_pension?'checked':''} data-a="${a.id}" data-f="near_pension" style="width:auto!important;min-width:0">`:''}</td><td><input value="${esc(a.nordnet_match)}" data-a="${a.id}" data-f="nordnet_match"></td><td><button class="danger" data-del="${a.id}">Slet</button></td></tr>`).join('')+'</table>':'<p class="muted">Ingen konti endnu.</p>';
   const isins=[...new Set([...holdings.map(h=>h.isin),...Object.keys(secs)])];
   $('secSetup').innerHTML=isins.length?`<table><tr><th>Navn</th><th>Type</th><th>Region</th><th>Sektor</th><th>Udbytte</th><th>Positivliste</th><th>ÅOP %</th><th>Yahoo-symbol</th><th>Kurs (DKK)</th></tr>`+isins.map(i=>{const s=secs[i]||{isin:i};const nm=s.name||(holdings.find(h=>h.isin===i)||{}).name||i;

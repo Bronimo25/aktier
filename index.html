@@ -319,6 +319,15 @@ dialog#ask{border:1px solid var(--bdr2);border-radius:22px;background:var(--pane
     <div class="row"><input id="newAccName" placeholder="Navn, fx «Aktiesparekonto»">
     <select id="newAccType"></select><input id="newAccOwner" placeholder="Ejer (valgfri)">
     <button id="addAcc">Tilføj konto</button></div></div>
+  <div class="box"><h2>Handel og agenter</h2>
+    <p class="muted">Agenterne foreslår kun. Hver ordre skal godkendes af dig, og der sendes intet til Nordnet endnu. Autonom handel findes ikke.</p>
+    <div class="row"><label>Maks. pr. ordre (kr.) <input type="number" id="hMaxOrder" min="0" step="500"></label>
+    <label>Maks. pr. dag (kr.) <input type="number" id="hMaxDay" min="0" step="500"></label></div>
+    <div class="row"><label>Enkeltaktie maks. % <input type="number" id="hStockPct" min="1" max="100"></label>
+    <label>Sektor maks. % <input type="number" id="hSectorPct" min="1" max="100"></label>
+    <label>Rebalancér ved afvigelse (pp) <input type="number" id="hRebal" min="1" max="50"></label></div>
+    <p class="muted" style="margin-top:.8rem">Konti der må handles på (betaen handler kun aktier, ikke ETF'er)</p><div id="hAccs"></div>
+    <div class="row"><button id="hSave">Gem</button><button id="hReset" class="ghost">Nulstil til standard</button></div></div>
   <div class="box"><h2>Værdipapirer</h2><p class="muted">Sæt type, region og aktuel kurs (DKK) for at få bedre fordeling, tips og værdier.</p>
     <div class="scroll" id="secSetup"></div></div>
 </div>
@@ -340,6 +349,7 @@ dialog#ask{border:1px solid var(--bdr2);border-radius:22px;background:var(--pane
 <script src="bronimo-sheet.js"></script>
 <script src="store.js"></script>
 <script src="calc.js"></script>
+<script src="orders.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

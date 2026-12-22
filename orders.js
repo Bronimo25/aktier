@@ -17,3 +17,15 @@ function checkOrder(o,cfg,ctx){
   if(!approved&&!auto)why.push('Mangler godkendelse');
   return{ok:why.length===0,why};
 }
+
+// Indstillinger fra appen (PS.handel). Sikre standarder: godkendelse af hver ordre, børnekonti fra,
+// ingen autonomi. Gemte værdier renses, så en fejl i indtastningen ikke kan åbne for mere end tilsigtet.
+const SIGNAL_DEFAULTS={maxStockPct:10,maxSectorPct:30,rebalancePp:5};
+function handelCfg(saved,accounts){
+  const s=saved||{},num=(v,d,lo,hi)=>{v=+v;return isFinite(v)&&v>=lo&&v<=hi?v:d};
+  const accs=(accounts||[]).filter(a=>!String(a.name).startsWith('__'));
+  const allowed=Array.isArray(s.allowedAccounts)?s.allowedAccounts.filter(id=>accs.some(a=>a.id===id)):accs.filter(a=>!a.child).map(a=>a.id);
+  return{mode:'approval',autonomousAccounts:[],allowedAccounts:allowed,
+    maxPerOrder:num(s.maxPerOrder,ORDER_DEFAULTS.maxPerOrder,0,1e6),maxPerDay:num(s.maxPerDay,ORDER_DEFAULTS.maxPerDay,0,1e7),
+    ttlHours:ORDER_DEFAULTS.ttlHours,
+    maxStockPct:num(s.maxStockPct,SIGNAL_DEFAULTS.maxStockPct,1,100),maxSectorPct:num(s.maxSectorPct,SIGNAL_DEFAULTS.maxSectorPct,1,100),rebalancePp:num(s.rebalancePp,SIGNAL_DEFAULTS.rebalancePp,1,50)}}
