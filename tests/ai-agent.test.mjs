@@ -1,7 +1,7 @@
 // AI-agentens regnskab og grænser, med opdigtede kurser. Kør: cd tests && node --test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { accept, advance, equity, fee, fresh, market, table, usd } from '../supabase/functions/aktie-ai-agent/engine.js';
+import { accept, advance, equity, fee, fresh, learn, market, table, usd } from '../supabase/functions/aktie-ai-agent/engine.js';
 
 const day = (n) => new Date(Date.UTC(2026, 0, 5 + Math.floor(n / 5) * 7 + (n % 5))).toISOString().slice(0, 10);
 const bars = (g, n = 300) => Array.from({ length: n }, (_, i) => [day(i), g(i), g(i), g(i), g(i)]);
@@ -45,4 +45,16 @@ test('dagens kurs er ikke med, tabel og pris', () => {
   assert.equal(table(m.M).split('\n').length, 3);
   assert.equal(fee(1000, 'A.CO'), 29.5);
   assert.ok(Math.abs(usd({ input_tokens: 1e5, output_tokens: 1e4, server_tool_use: { web_search_requests: 5 } }) - 0.2) < 1e-9);
+});
+test('udbytte og erfaring: resultatet tæller udbytte med, og kun lukkede positioner kan give en erfaring', () => {
+  const R = rows(); R[0].divs = [[day(292), 9], [day(294), 2]];
+  const m = market(R, day(300)), s0 = fresh(day(290)), cut = (n) => ({ ...m, days: m.days.filter((d) => d <= day(n)) });
+  const a = advance({ ...s0, pend: accept(s0, m.M, [want()], day(292)).pend }, cut(295));
+  assert.deepEqual(a.rows.flatMap((x) => x.divs), [{ symbol: 'A.CO', value: 200 }]);
+  const z = advance({ ...a.state, pend: accept(a.state, m.M, [want({ side: 'saelg', andel: 100 })], day(296)).pend }, m).state;
+  assert.equal(z.closed.length, 1);
+  assert.ok(Math.abs(z.closed[0].pnl - (equity(z) - 100000)) < 1e-6);
+  assert.equal(learn(z, []).closed.length, 1);
+  const l = learn(z, [{ symbol: 'B', fremover: 'x' }, { symbol: 'A.CO', troede: 'a', skete: 'b', fremover: 'c' }]);
+  assert.deepEqual([l.rows.length, l.rows[0].symbol, l.closed.length], [1, 'A.CO', 0]);
 });

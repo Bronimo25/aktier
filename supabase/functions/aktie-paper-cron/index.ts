@@ -1,17 +1,19 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
-// Kurser til papirhandel: tre års daglige kurser i DKK pr. aktie på listen aktie_paper_universe. Rører ikke den rigtige portefølje.
+// Kurser og udbytter til papirhandel: tre års daglige kurser i DKK pr. aktie på listen aktie_paper_universe. Rører ikke den rigtige portefølje.
 const UA = { 'User-Agent': 'Mozilla/5.0 (compatible; aktier/1.0)' };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { 'Content-Type': 'application/json' } });
 type Bar = { d: string; o: number | null; h: number | null; l: number | null; c: number };
 
-async function daily(symbol: string): Promise<{ currency: string; bars: Bar[] }> {
-  const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=3y&interval=1d`, { headers: UA });
+async function daily(symbol: string): Promise<{ currency: string; bars: Bar[]; divs: { d: string; v: number }[] }> {
+  const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=3y&interval=1d&events=div`, { headers: UA });
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const x = (await r.json())?.chart?.result?.[0], q = x?.indicators?.quote?.[0];
   if (!q || !x.timestamp) throw new Error('ingen kurser');
-  const bars = (x.timestamp as number[]).map((t, i) => ({ d: new Date((t + (x.meta.gmtoffset || 0)) * 1000).toISOString().slice(0, 10), o: q.open?.[i] ?? null, h: q.high?.[i] ?? null, l: q.low?.[i] ?? null, c: q.close?.[i] })).filter((b) => b.c != null);
-  return { currency: x.meta.currency, bars };
+  const day = (t: number) => new Date((t + (x.meta.gmtoffset || 0)) * 1000).toISOString().slice(0, 10);
+  const bars = (x.timestamp as number[]).map((t, i) => ({ d: day(t), o: q.open?.[i] ?? null, h: q.high?.[i] ?? null, l: q.low?.[i] ?? null, c: q.close?.[i] })).filter((b) => b.c != null);
+  const divs = Object.values(x.events?.dividends || {}).map((e: any) => ({ d: day(e.date), v: +e.amount })).filter((e) => e.v > 0).sort((a, b) => (a.d < b.d ? -1 : 1));
+  return { currency: x.meta.currency, bars, divs };
 }
 const unit = (c: string): [number, string] => (c === 'GBp' || c === 'GBX' ? [0.01, 'GBP'] : [1, c]);
 
@@ -38,7 +40,9 @@ Deno.serve(async (req) => {
             out.push([b.d, v(b.o), v(b.h), v(b.l), v(b.c)]);
           }
           if (out.length < 30) throw new Error('for få kurser');
-          const { error: e } = await sb.from('aktie_paper_universe').update({ bars: out, updated_at: new Date().toISOString() }).eq('symbol', symbol);
+          // Udbytte pr. aktie på dagen, hvor aktien handles uden ret til det
+          const divs = s.divs.map((e) => { const r = f ? (f.filter((q) => q.d <= e.d).pop() || f[0]).c : 1; return [e.d, sig(e.v * m * r)]; });
+          const { error: e } = await sb.from('aktie_paper_universe').update({ bars: out, divs, updated_at: new Date().toISOString() }).eq('symbol', symbol);
           if (e) throw e;
           ok++;
         } catch (e) { fail.push(`${symbol}: ${String((e as Error).message || e)}`); }

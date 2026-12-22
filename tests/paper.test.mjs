@@ -106,3 +106,23 @@ test('bestilte handler viser kun dem, der er plads og penge til', () => {
   assert.equal(r.trades.length, 0);
   assert.equal(r.pending.length, 4);
 });
+test('udbytte går til den, der ejede aktien dagen før, og tæller i værdien', () => {
+  const hist = { A: ser(() => 100, 300).map((x, i) => ({ ...x, p: i < 290 ? 100 + i * 0.1 : 129 })) }, go = (divs) => plain(f('paperRun')('trend', f('paperMarket')(hist, null, { A: 'aktie' }, null, null, divs), { start: day(260), fee: 0, minFee: 0, fx: 0, spread: 0 }));
+  const a = go({}), d = a.trades[0].d, k = hist.A.findIndex((x) => x.d === d), b = go({ A: [[day(100), 5], [d, 5], [day(k + 2), 5]] });
+  assert.equal(b.divs.length, 1);
+  assert.equal(b.divs[0].d, day(k + 2));
+  assert.ok(Math.abs(b.stats.end - a.stats.end - (a.trades[0].value / hist.A[k].p) * 5) < 1e-6);
+});
+test('alarm: gamle kurser, stille aktie og AI-agent, der hænger', () => {
+  const h = (x, now) => plain(f('paperHealth')({ now: new Date(now), ...x })), u = (up, last = '2026-12-22', name = 'A') => ({ name, updated_at: up, bars: [['2026-12-21', 1, 1, 1, 1], [last, 1, 1, 1, 1]] });
+  const ai = (x) => ({ log: [{ d: '2026-12-22', syn: 'x' }], state: { last: '2026-12-22' }, venter: null, updated_at: '2026-12-23T06:45:00Z', ...x }), ok = [u('2026-12-23T05:30:20Z')];
+  assert.deepEqual(h({ list: ok, ai: ai() }, '2026-12-23T12:00:00Z'), []);
+  assert.deepEqual(h({ list: ok, ai: ai({ state: { last: '2026-12-21' } }) }, '2026-12-23T06:10:00Z'), []);
+  assert.match(h({ list: ok, ai: ai({ state: { last: '2026-12-21' } }) }, '2026-12-23T12:00:00Z')[0], /ikke kørt/);
+  assert.match(h({ list: ok, ai: ai() }, '2026-12-24T12:00:00Z')[0], /ikke hentet/);
+  assert.deepEqual(h({ list: [u('2026-12-26T05:30:20Z')], ai: ai() }, '2026-12-28T12:00:00Z'), []);
+  assert.match(h({ list: [...ok, u('2026-12-23T05:30:20Z', '2026-12-01', 'Stille')], ai: ai() }, '2026-12-23T12:00:00Z')[0], /Stille/);
+  assert.match(h({ list: ok, ai: ai({ venter: 'b' }) }, '2026-12-23T12:00:00Z')[0], /ventet/);
+  assert.match(h({ list: ok, ai: ai({ log: [{ d: '2026-12-22', fejl: 'Nej' }] }) }, '2026-12-23T12:00:00Z')[0], /Nej/);
+  assert.equal(h({ list: [], ai: null }, '2026-12-23T12:00:00Z').length, 1);
+});
