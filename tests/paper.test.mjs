@@ -133,7 +133,7 @@ test('gemte rækker: kun fra live-start og kun dage med færdige kurser', () => 
   const list = [{ bars: [[day(309)], [day(310)]] }, { bars: [[day(308)]] }], L = plain(f('paperLog')({ dip: r, x: { ok: false, cfg: {} } }, list, day(400)));
   assert.equal(L[0].d, live); assert.equal(L.at(-1).d, day(310)); assert.equal(L.length, 10);
   const buy = L.flatMap((x) => x.handler).find((t) => t.side === 'buy'); assert.ok(buy && buy.reason && !('d' in buy));
-  assert.equal(L[0].version, 2); assert.equal(L[0].regler.live, live);
+  assert.equal(L[0].version, f('PAPER_VERSION')); assert.equal(L[0].regler.live, live);
   assert.equal(plain(f('paperLog')({ dip: r }, list, day(310))).at(-1).d, day(309));
 });
 
@@ -177,4 +177,22 @@ test('paperRun: antal gange kurs giver beløbet på hver handel', () => {
   const p = plain(f('paperPrices')(r.trades, () => null));
   for (const h of r.positions) assert.ok(p.pos[h.isin].qty > 0);
   assert.equal(Object.keys(p.pos).length, r.positions.length);
+});
+
+test('live starter med kontanter og uden aktier; afprøvningen er adskilt og slutter dagen før', () => {
+  const h = { A: ser((i) => 100 + i), C: ser((i) => 90 + i * 0.5), [B]: ser((i) => 100 + i * 0.05) }, live = day(400), cfg = { start: day(260), live, minFee: 0 }, kinds = { A: 'aktie', C: 'aktie' };
+  const M = f('paperMarket')(h, null, kinds), old = f('paperMarket')(h, null, kinds, live);
+  for (const key of ['trend', 'dip', 'momentum', 'rebalancering', 'maaned']) {
+    const r = plain(f('paperLive')(key, M, cfg)), t = plain(f('paperTrial')(key, old, cfg));
+    assert.deepEqual(r.equity[0], { d: live, v: 100000 }, key);
+    assert.ok(r.trades.every((x) => x.d > live) && r.positions.every((p) => p.since > live), key);
+    assert.equal(t.equity.at(-1).d, day(399), key);
+    assert.ok(t.trades.every((x) => x.d < live), key);
+  }
+  assert.ok(plain(f('paperLive')('trend', M, cfg)).trades.length && plain(f('paperTrial')('trend', old, cfg)).trades.length);
+});
+test('startdagens kurser mangler endnu: kun kontanter, ingen ordrer og intet gemt', () => {
+  const M = f('paperMarket')({ A: ser((i) => 100 + i) }, null, { A: 'aktie' }), r = f('paperLive')('trend', M, { live: day(420) });
+  assert.equal(r.ok, true); assert.equal(r.stats.end, 100000); assert.equal(r.pending.length + r.positions.length, 0);
+  assert.deepEqual(plain(f('paperLog')({ trend: r }, [{ bars: [[day(419)]] }], day(430))), []);
 });

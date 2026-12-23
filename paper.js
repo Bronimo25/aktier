@@ -4,7 +4,7 @@
 const PAPER_BENCH='IE00B4L5Y983';
 const PAPER_DEFAULTS={capital:100000,start:null,live:null,fee:0.1,minFee:29,fx:0.25,spread:0.1,maxPct:10,maxHoldings:10};
 // Hæv tallet, når en regel ændres. Så gemmes de nye handler for sig, og de gamle står urørt i aktie_paper_log.
-const PAPER_VERSION=2;
+const PAPER_VERSION=3;
 const PAPER_AGENTS={
   moenster:{name:'Kursmønster-agent',text:'Køber enkeltaktier efter hammer, bullish engulfing eller morning star, når RSI har været under 45, og kursen er over 200-dages gennemsnit. Sælger ved bearish engulfing eller evening star, +12 %, −8 % eller efter 30 handelsdage.'},
   trend:{name:'Trend-agent',text:'Køber papirer, der ligger over deres 200-dages gennemsnit, og sælger, når de falder under det. En margin på 1 % holder antallet af handler nede.'},
@@ -99,7 +99,9 @@ function paperRun(key,M,cfgIn){
   if(!M.dates.length)return no('Der er ingen daglige kurser endnu');
   if((key==='rebalancering'||key==='maaned')&&!M.S[PAPER_BENCH])return no('Venter på kurser for verdensindekset');
   if(key==='moenster'&&!M.candles)return no('Venter på åbnings-, højeste og laveste kurser');
-  const start=cfg.start||M.dates[Math.max(0,M.dates.length-252)],dates=M.dates.filter(d=>d>=start);if(!dates.length)return no('Startdatoen er efter den seneste færdige kurs');
+  const start=cfg.start||M.dates[Math.max(0,M.dates.length-252)],dates=M.dates.filter(d=>d>=start);
+  // Startdagens kurser er ikke færdige endnu: kun kontanter, ingen signaler
+  if(!dates.length)return{ok:true,cfg,start,brake:null,equity:[{d:M.dates[M.dates.length-1],v:cfg.capital}],trades:[],divs:[],cash:cfg.capital,pending:[],positions:[],stats:{divs:0,end:cfg.capital,ret:0,live:null,maxDD:0,trades:0,winRate:null,fees:0}};
   const S=M.S,stocks=M.own.filter(i=>S[i].kind==='aktie'),pos={},last={},sold={},mem={},trades=[],equity=[],free=PAPER_PLAIN.includes(key);let brk=null;
   for(const i of M.ids){const h=S[i];for(let k=0;k<h.d.length&&h.d[k]<start;k++)last[i]=h.p[k]}
   let cash=cfg.capital,pend=[],fees=0,prevM='',prevD='';const divs=[];const eqNow=()=>{let e=cash;for(const i in pos)e+=pos[i].qty*last[i];return e};
@@ -133,6 +135,11 @@ function paperRun(key,M,cfgIn){
   const closed=trades.filter(t=>t.side==='sell'),divSum=divs.reduce((s,x)=>s+x.value,0);
   return{ok:true,cfg,start,brake:brk,equity,trades,divs,cash,pending:todo,positions:Object.entries(pos).map(([isin,q])=>({isin,value:q.qty*last[isin],gain:q.qty*last[isin]-q.cost,since:q.since})).sort((a,b)=>b.value-a.value),
     stats:{divs:divSum,end,ret:end/cfg.capital-1,live,maxDD:dd,trades:trades.length,winRate:closed.length?closed.filter(t=>t.pnl>0).length/closed.length:null,fees}}}
+
+/* To adskilte forløb med hver sin startkapital. 'live' begynder på live-datoen med kontanter og ingen beholdning, ligesom AI-agenterne.
+   'trial' er afprøvningen på gamle kurser og slutter dagen før. Den får et marked uden kurser fra live-datoen og frem. */
+const paperLive=(key,M,s)=>{const c=paperCfg(s);return paperRun(key,M,{...c,start:c.live||c.start})};
+const paperTrial=(key,M,s)=>paperRun(key,M,{...paperCfg(s),live:null});
 
 /* Antal, købskurs og salgskurs på handlerne. Købskursen er gennemsnittet af købene uden omkostninger.
    Mangler kursen på handlen (AI-agenterne), slås dagens lukkekurs op. Returnerer også de positioner, der er åbne til sidst. */

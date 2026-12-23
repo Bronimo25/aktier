@@ -57,20 +57,22 @@
 <div class="panel active" id="p-paper">
   <div class="hd"><div><h1 class="hello">Agenterne lige nu</h1><p class="sub" id="status">Henter data…</p></div><div id="perBar"></div></div>
   <div id="health"></div>
+  <div id="perTop"></div>
   <div class="cards" id="kpis"></div>
-  <div class="box"><h2>Købt og på vej</h2><div id="flow"></div></div>
+  <div class="box" id="flowBox"><h2>Købt og på vej</h2><div id="flow"></div></div>
   <div class="box"><h2>Stillingen</h2><div id="perNote"></div><div id="board"></div><p class="muted">Falske penge på rigtige kurser. Den lodrette streg er verdensindekset. Tryk på en agent for at se dens handler.</p></div>
   <div class="grid2" id="aiNow"></div>
   <div class="box" id="chBox"><h2 id="chTitle">Udvikling</h2><div class="chartbox" style="height:320px"><canvas id="chPaper"></canvas></div></div>
-  <div class="box"><h2>Det ejer flest agenter</h2><div class="cols" id="oOwn"></div></div>
+  <div class="box" id="ownBox"><h2>Det ejer flest agenter</h2><div class="cols" id="oOwn"></div></div>
   <details class="box fold"><summary><h2>Sådan skal tallene læses</h2></summary><p class="muted" id="pNote"></p></details>
 </div>
 
 <div class="panel" id="p-agent">
   <nav class="pick" id="agPick" aria-label="Vælg agent"></nav>
   <div class="hd"><div><h1 class="hello" id="agName"></h1><p class="muted lead" id="agText"></p></div><div id="agPer"></div></div>
+  <div id="agNote"></div>
   <div class="cards" id="agKpis"></div>
-  <div class="box" id="agBox"><h2>Mod indeks og de andre</h2><div id="agNote"></div><div id="agChBox"><div class="chartbox" style="height:300px"><canvas id="chAgent"></canvas></div></div></div>
+  <div class="box" id="agBox"><h2>Mod indeks og de andre</h2><div id="agChBox"><div class="chartbox" style="height:300px"><canvas id="chAgent"></canvas></div></div></div>
   <div id="pDetail"></div>
 </div>
 
@@ -78,11 +80,12 @@
   <h1 class="hello">Handler</h1><p class="sub">Alle agenters handler med falske penge, samlet ét sted</p>
   <div class="row fields"><label>Agent <select id="tAgent"></select></label>
     <label>Handel <select id="tSide"><option value="">Køb og salg</option><option value="buy">Kun køb</option><option value="sell">Kun salg</option></select></label>
-    <label>Periode <select id="tPer"><option value="live">Siden live-start</option><option value="all">Også afprøvningen før</option></select></label></div>
+    <label>Periode <select id="tPer"><option value="live">Siden start</option><option value="all">Afprøvning på gamle kurser</option></select></label></div>
+  <div id="tNote"></div>
   <div class="cards" id="tKpis"></div>
-  <div class="box"><h2>På vej</h2><div id="tNext"></div></div>
+  <div class="box" id="tNextBox"><h2>På vej</h2><div id="tNext"></div></div>
   <div class="box"><h2>Gennemførte handler</h2><div id="tList"></div></div>
-  <div class="box"><h2>Åbne positioner</h2><div id="tOpen"></div></div>
+  <div class="box" id="tOpenBox"><h2>Åbne positioner</h2><div id="tOpen"></div></div>
   <p class="muted">Alle kurser er lukkekurser omregnet til kroner, også for udenlandske aktier. Købskursen er gennemsnittet, hvis agenten har købt ad flere gange. Agenterne kan købe dele af en aktie. Resultat og gevinst er efter omkostninger.</p>
 </div>
 
@@ -97,14 +100,14 @@
   <div class="box" id="aiBox" style="display:none"><h2>AI-agenter: tænd, sluk og vælg model</h2><p class="muted">Kun disse bruger tokens. På pause laver de ingen nye analyser, men beholdningen følger stadig kurserne. En analyse, der er i gang, når du trykker, kan nå at blive færdig. En ny model gælder fra næste analyse. Skifter du undervejs, bliver det sværere at se, hvad resultatet skyldes, så dagbogen viser modellen dag for dag.</p><div id="aiSwitch"></div></div>
   <div class="box"><h2>Papirhandel</h2>
     <div class="row fields"><label>Startkapital (kr.) <input type="number" id="pCap" min="1000" step="1000"></label>
-    <label>Startdato <input type="date" id="pStart"></label>
+    <label>Afprøvning fra <input type="date" id="pStart"></label>
     <label>Maks. % pr. papir <input type="number" id="pMax" min="1" max="100"></label>
     <label>Maks. antal papirer <input type="number" id="pHold" min="1" max="50"></label>
     <label>Kurtage % <input type="number" id="pFee" min="0" max="5" step="0.05"></label>
     <label>Min. kurtage (kr.) <input type="number" id="pMinFee" min="0" max="500"></label>
     <label>Valutaveksling % <input type="number" id="pFx" min="0" max="5" step="0.05"></label>
     <label>Spread % <input type="number" id="pSpread" min="0" max="5" step="0.05"></label></div>
-    <p class="muted">Når du gemmer, regnes alt forfra, og «Siden live-start» begynder på ny. Momentum, rebalancering og månedsspar bruger deres egne størrelser og følger ikke maks.-grænserne.</p>
+    <p class="muted">Når du gemmer, starter regelagenterne forfra i dag med kontanter og ingen aktier. «Afprøvning fra» er kun den dag, afprøvningen på gamle kurser begynder. Momentum, rebalancering og månedsspar bruger deres egne størrelser og følger ikke maks.-grænserne.</p>
     <div class="row"><button id="pSave">Gem og kør</button><button id="pReset" class="secondary">Nulstil</button></div></div>
   <div class="box"><h2>Grænser for rigtige ordrer</h2>
     <p class="muted">Agenterne foreslår kun. Hver ordre skal godkendes af dig, og der sendes intet til Nordnet endnu. Autonom handel findes ikke.</p>
