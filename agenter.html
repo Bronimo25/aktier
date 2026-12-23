@@ -9,12 +9,35 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="style.css">
 <style>
-.mtabs{display:none}
-.fields{align-items:end}.fields label{display:flex;flex-direction:column;gap:.3rem;font-size:.85rem;color:var(--muted)}.fields input{width:9.5rem}
-#pAgents tr[data-a]{cursor:pointer}#pAgents tr.on{background:var(--accent-soft)}#pAgents button,.link{all:unset;cursor:pointer;font-weight:600}#pAgents button:focus-visible,.link:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
-@media(max-width:860px){.mtabs{display:flex;gap:6px;overflow-x:auto;padding:10px 14px;border-bottom:1px solid var(--line);scrollbar-width:none}
- .mtabs button,.mtabs a{flex:none;background:transparent;color:var(--muted);border:none;box-shadow:none;border-radius:12px;padding:.6rem .8rem;font-size:.9rem;font-weight:600;text-decoration:none}.mtabs button.active{background:var(--accent-soft);color:var(--pos)}
- .fields label{width:calc(50% - .35rem)}.fields input{width:100%}.content{padding-bottom:40px}}
+.back{font-size:.9rem;text-decoration:none;color:var(--muted)}
+.fields{align-items:end}.fields label,.sw label{display:flex;flex-direction:column;gap:.3rem;font-size:.85rem;color:var(--muted)}.fields input{width:9.5rem}
+.hd{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}.hd .sub{margin-bottom:0}.lead{max-width:70ch;margin:.5rem 0 0}
+.seg{display:inline-flex;padding:4px;gap:2px;border:1px solid var(--line);border-radius:14px;background:var(--field)}.seg button{border:none;box-shadow:none;background:transparent;color:var(--muted);padding:.45rem .85rem;border-radius:10px;font-size:.85rem}.seg button[aria-pressed=true]{background:var(--accent-soft);color:var(--pos)}
+.note{margin:0 0 1rem;padding:.6rem .85rem;border-radius:12px;background:var(--chipbg);color:var(--tiptext);font-size:.85rem}
+.chip{padding:.18rem .55rem;font-size:.72rem}.grid2{align-items:start}#aiNow{align-items:stretch}.aic .syn{display:-webkit-box;-webkit-line-clamp:7;-webkit-box-orient:vertical;overflow:hidden}
+/* Stillingen */
+.lr{display:grid;grid-template-columns:1.6rem minmax(12rem,1.3fr) minmax(8rem,2fr) 90px 8.5rem;gap:.1rem 1rem;align-items:center;padding:.75rem .5rem;border-bottom:1px solid var(--line);color:inherit;text-decoration:none;border-radius:10px}
+a.lr:hover{background:var(--hover)}a.lr:focus-visible,.pick a:focus-visible,.ag:focus-visible,.more:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.lr .rk{color:var(--muted);font-variant-numeric:tabular-nums}.lr .nm{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap}.lr .nm b{font-weight:600}
+.lr .bar{position:relative;height:22px}.lr .bar i{position:absolute;top:5px;height:12px;border-radius:4px}.bar .up{background:var(--pos)}.bar .dn{background:var(--neg)}.lr .bar .ix{top:0;height:22px;width:2px;margin-left:-1px;border-radius:0;background:var(--ink);opacity:.65}
+.spark{width:90px;height:28px;display:block}.lr .rt{text-align:right;font-variant-numeric:tabular-nums}.lr .rt b{font-size:1.05rem;font-weight:600}.lr .rt small{display:block;color:var(--muted);font-size:.75rem}
+.lr .mt{grid-column:2/-1;color:var(--muted);font-size:.78rem}.lr .why{grid-column:3/-1}.lr.off b,.lr.idx{color:var(--muted)}
+/* Handler, beholdning og dagbog */
+.pill{flex:none;display:inline-block;min-width:3.1rem;text-align:center;padding:.15rem .5rem;border-radius:7px;font-size:.72rem;font-weight:600}.pill.buy{background:var(--accent-soft);color:var(--pos)}.pill.sell{background:color-mix(in srgb,var(--amber) 18%,transparent);color:color-mix(in srgb,var(--amber) 80%,var(--ink))}
+.ev{padding:.7rem 0;border-bottom:1px solid var(--line)}.ev:last-child{border-bottom:none}.e1{display:flex;gap:.6rem;align-items:baseline}.e1 b{font-weight:600;min-width:0;overflow-wrap:anywhere}.amt{margin-left:auto;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.amt em{font-style:normal;display:block;font-size:.8rem}.ev .muted{margin-top:.25rem}.ev .why{margin-top:.3rem;font-size:.88rem;line-height:1.5;color:var(--tiptext)}
+.ag{color:inherit;text-decoration:underline;text-decoration-color:var(--bdr2);text-underline-offset:3px}.more{display:inline-block;color:var(--pos);margin-top:.8rem;font-size:.88rem;font-weight:600;text-decoration:none}
+.day{margin:1.1rem 0 .1rem;font-size:.75rem;font-weight:600;color:var(--th)}.day:first-child{margin-top:0}
+.hr{padding:.6rem 0}.h1{display:flex;justify-content:space-between;gap:1rem;font-variant-numeric:tabular-nums}.h1 b{font-weight:600}.wb{height:6px;margin:.4rem 0;border-radius:4px;background:var(--chipbg);overflow:hidden}.wb i{display:block;height:100%;border-radius:4px;background:var(--accent)}
+.cols{columns:2;column-gap:2.5rem}.cols .hr{break-inside:avoid}
+.ah{display:flex;gap:.7rem;align-items:center;flex-wrap:wrap}.ah h2{margin:0}.aic{display:flex;flex-direction:column}.aic .more{margin-top:auto;padding-top:1rem}.aic p{margin:.5rem 0}.syn{line-height:1.6}
+.ords{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}.ord{display:inline-flex;gap:.45rem;align-items:center;padding:.3rem .7rem .3rem .3rem;border:1px solid var(--line);border-radius:10px;font-size:.85rem}.ord em{font-style:normal;color:var(--muted)}
+.dy{padding:.8rem 0;border-bottom:1px solid var(--line);line-height:1.6}.dy:last-child{border-bottom:none}.dy p{margin:.35rem 0;max-width:80ch}.dy summary,.rest>summary{cursor:pointer;color:var(--pos);font-weight:600;font-size:.88rem;padding:.5rem 0}
+.sw{display:flex;gap:.8rem 1.2rem;align-items:center;flex-wrap:wrap;padding:.6rem 0}.sw>div{flex:1 1 16rem}
+.pick{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-bottom:1.4rem;padding:2px}.pick a{flex:none;padding:.5rem .85rem;border:1px solid var(--line);border-radius:999px;color:var(--navtxt);text-decoration:none;font-size:.86rem}.pick a.on{background:var(--accent-soft);color:var(--pos);border-color:transparent;font-weight:600}
+@media(min-width:861px){#mnav{display:none}}
+@media(max-width:860px){.fields label{flex:1 1 calc(50% - .5rem);min-width:0}.fields input,.fields select{width:100%}.seg{display:flex;width:100%}.seg button{flex:1}.hd>div{width:100%}
+ .lr{grid-template-columns:1.2rem minmax(0,1fr) auto;padding:.8rem .1rem;gap:.35rem .6rem}.lr .rk{grid-row:1}.lr .nm{grid-row:1;grid-column:2}.lr .rt{grid-row:1;grid-column:3}.lr .bar{grid-row:2;grid-column:2/-1;height:16px}.lr .bar i{top:4px;height:8px}.lr .bar .ix{height:16px}.lr .spark{display:none}.lr .mt{grid-row:3}.lr .why{grid-column:2/-1}
+ .cols{columns:1}.sw label{flex:1 1 9rem}.sw button{flex:1 1 7rem}#mnav button span{overflow:hidden;text-overflow:ellipsis;max-width:100%}}
 </style>
 </head>
 <body>
@@ -25,31 +48,59 @@
 <aside class="side"><div class="brand"><span class="mark"><i></i></span>agenter</div>
 <div class="sec">Agenter</div>
 <div id="tabs">
-<button data-t="paper" class="active">Papirhandel</button>
-<button data-t="trades">Handler</button>
-<button data-t="advice">Råd</button>
-<button data-t="live">Live-view</button>
-<button data-t="rules">Regler &amp; grænser</button>
+<button data-t="paper"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg><span>Overblik</span></button>
+<button data-t="agent"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4M9 13v1M15 13v1"/></svg><span>Agenter</span></button>
+<button data-t="trades"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v15M7 4L4 7M7 4l3 3M17 20V5M17 20l-3-3M17 20l3-3"/></svg><span>Handler</span></button>
+<button data-t="advice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Råd</span></button>
+<button data-t="rules"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Indstillinger</span></button>
 </div>
 <div class="sec">Andet</div>
 <a href="index.html" style="display:block;padding:.55rem .75rem;color:var(--muted);text-decoration:none">← Porteføljeoverblik</a>
 </aside>
-<main><div class="top"><div class="crumb">Agenter / <b id="crumb">Papirhandel</b></div></div>
-<div class="mtabs" id="mtabs"></div>
+<main><div class="top"><div class="crumb">Agenter / <b id="crumb">Overblik</b></div><a class="back" href="index.html">← Portefølje</a></div>
 <div class="content">
 
 <div class="panel active" id="p-paper">
-  <h1 class="hello">Papirhandel</h1>
-  <p class="sub" id="status">Henter data…</p>
+  <div class="hd"><div><h1 class="hello">Agenterne lige nu</h1><p class="sub" id="status">Henter data…</p></div><div id="perBar"></div></div>
   <div id="health"></div>
   <div class="cards" id="kpis"></div>
-  <div class="box"><h2>Agenterne mod verdensindekset</h2><p class="muted">Falske penge på rigtige kurser. Alle starter med samme beløb. Vælg en agent for at se dens handler.</p>
-    <div class="scroll" id="pAgents"></div></div>
+  <div class="box"><h2>Stillingen</h2><div id="perNote"></div><div id="board"></div><p class="muted">Falske penge på rigtige kurser. Den lodrette streg er verdensindekset. Tryk på en agent for at se dens handler.</p></div>
+  <div class="grid2" id="aiNow"></div>
+  <div class="box" id="chBox"><h2 id="chTitle">Udvikling</h2><div class="chartbox" style="height:320px"><canvas id="chPaper"></canvas></div></div>
+  <div class="grid2"><div class="box"><h2>Bestilt til næste handelsdag</h2><div id="oNext"></div></div>
+  <div class="box"><h2>Seneste handler</h2><div id="oLast"></div></div></div>
+  <div class="box"><h2>Det ejer flest agenter</h2><div class="cols" id="oOwn"></div></div>
+  <details class="box fold"><summary><h2>Sådan skal tallene læses</h2></summary><p class="muted" id="pNote"></p></details>
+</div>
+
+<div class="panel" id="p-agent">
+  <nav class="pick" id="agPick" aria-label="Vælg agent"></nav>
+  <div class="hd"><div><h1 class="hello" id="agName"></h1><p class="muted lead" id="agText"></p></div><div id="agPer"></div></div>
+  <div class="cards" id="agKpis"></div>
+  <div class="box" id="agBox"><h2>Mod indeks og de andre</h2><div id="agNote"></div><div id="agChBox"><div class="chartbox" style="height:300px"><canvas id="chAgent"></canvas></div></div></div>
+  <div id="pDetail"></div>
+</div>
+
+<div class="panel" id="p-trades">
+  <h1 class="hello">Handler</h1><p class="sub">Alle agenters handler med falske penge, samlet ét sted</p>
+  <div class="row fields"><label>Agent <select id="tAgent"></select></label>
+    <label>Handel <select id="tSide"><option value="">Køb og salg</option><option value="buy">Kun køb</option><option value="sell">Kun salg</option></select></label>
+    <label>Periode <select id="tPer"><option value="live">Siden live-start</option><option value="all">Også afprøvningen før</option></select></label></div>
+  <div class="cards" id="tKpis"></div>
+  <div class="grid2"><div class="box"><h2>Bestilt til næste handelsdag</h2><div id="tNext"></div></div>
+  <div class="box"><h2>Gennemførte handler</h2><div id="tList"></div></div></div>
+</div>
+
+<div class="panel" id="p-advice">
+  <h1 class="hello">Råd</h1><p class="sub">To agenter ser på jeres rigtige beholdninger. De handler ikke.</p>
+  <div class="box"><h2>Risiko-vagt</h2><div id="aRisk"></div></div>
+  <div class="box"><h2>Skatte-agent</h2><div id="aTax"></div></div>
+</div>
+
+<div class="panel" id="p-rules">
+  <h1 class="hello">Indstillinger</h1><p class="sub">AI-agenter, papirhandel og grænser for rigtige ordrer</p>
   <div class="box" id="aiBox" style="display:none"><h2>AI-agenter: tænd, sluk og vælg model</h2><p class="muted">Kun disse bruger tokens. På pause laver de ingen nye analyser, men beholdningen følger stadig kurserne. En analyse, der er i gang, når du trykker, kan nå at blive færdig. En ny model gælder fra næste analyse. Skifter du undervejs, bliver det sværere at se, hvad resultatet skyldes, så dagbogen viser modellen dag for dag.</p><div id="aiSwitch"></div></div>
-  <div class="box"><h2 id="chTitle">Udvikling</h2><div class="chartbox" id="chBox" style="height:320px"><canvas id="chPaper"></canvas></div></div>
-  <div class="box" id="pDetail"></div>
-  <div class="box"><h2>Sådan skal tallene læses</h2><p class="muted" id="pNote"></p></div>
-  <div class="box"><h2>Indstillinger</h2>
+  <div class="box"><h2>Papirhandel</h2>
     <div class="row fields"><label>Startkapital (kr.) <input type="number" id="pCap" min="1000" step="1000"></label>
     <label>Startdato <input type="date" id="pStart"></label>
     <label>Maks. % pr. papir <input type="number" id="pMax" min="1" max="100"></label>
@@ -60,33 +111,7 @@
     <label>Spread % <input type="number" id="pSpread" min="0" max="5" step="0.05"></label></div>
     <p class="muted">Når du gemmer, regnes alt forfra, og «Siden live-start» begynder på ny. Momentum, rebalancering og månedsspar bruger deres egne størrelser og følger ikke maks.-grænserne.</p>
     <div class="row"><button id="pSave">Gem og kør</button><button id="pReset" class="secondary">Nulstil</button></div></div>
-</div>
-
-<div class="panel" id="p-trades">
-  <h1 class="hello">Handler</h1><p class="sub">Alle agenters handler med falske penge, samlet ét sted</p>
-  <div class="cards" id="tKpis"></div>
-  <div class="box"><h2>Bestilt til næste handelsdag</h2><div class="scroll" id="tNext"></div></div>
-  <div class="box"><h2>Gennemførte handler</h2>
-    <div class="row fields"><label>Agent <select id="tAgent"></select></label>
-    <label>Periode <select id="tPer"><option value="live">Siden live-start</option><option value="all">Også afprøvningen før</option></select></label></div>
-    <div class="scroll" id="tList"></div></div>
-</div>
-
-<div class="panel" id="p-advice">
-  <h1 class="hello">Råd</h1><p class="sub">To agenter ser på jeres rigtige beholdninger. De handler ikke.</p>
-  <div class="box"><h2>Risiko-vagt</h2><div id="aRisk"></div></div>
-  <div class="box"><h2>Skatte-agent</h2><div id="aTax"></div></div>
-</div>
-
-<div class="panel" id="p-live">
-  <h1 class="hello">Live-view</h1><p class="sub">Beholdninger og transaktioner direkte fra Nordnet</p>
-  <div class="box"><p>Er endnu ikke tændt. Nordnets MCP er i lukket beta, og tilmeldingen sker på mcp.beta@nordnet.dk. Indtil da bruger appen CSV-importen på forsiden. Når adgangen er der, kommer en «Live»-badge med tidspunkt for seneste synk her, og tallene afstemmes mod CSV-data.</p>
-  <p class="muted">Plan: <a href="https://github.com/Bronimo25/aktier/blob/main/docs/nordnet-mcp-plan.md">docs/nordnet-mcp-plan.md</a></p></div>
-</div>
-
-<div class="panel" id="p-rules">
-  <h1 class="hello">Regler &amp; grænser</h1><p class="sub">Gælder for agenternes ordreforslag til rigtige konti</p>
-  <div class="box"><h2>Handel og agenter</h2>
+  <div class="box"><h2>Grænser for rigtige ordrer</h2>
     <p class="muted">Agenterne foreslår kun. Hver ordre skal godkendes af dig, og der sendes intet til Nordnet endnu. Autonom handel findes ikke.</p>
     <div class="row fields"><label>Maks. pr. ordre (kr.) <input type="number" id="hMaxOrder" min="0" step="500"></label>
     <label>Maks. pr. dag (kr.) <input type="number" id="hMaxDay" min="0" step="500"></label></div>
@@ -95,9 +120,10 @@
     <label>Rebalancér ved afvigelse (pp) <input type="number" id="hRebal" min="1" max="50"></label></div>
     <p class="muted" style="margin-top:.8rem">Konti der må handles på (betaen handler kun aktier, ikke ETF'er)</p><div id="hAccs"></div>
     <div class="row"><button id="hSave">Gem</button><button id="hReset" class="secondary">Nulstil til standard</button></div></div>
+  <div class="box"><h2>Live fra Nordnet</h2><p class="muted">Ikke tændt endnu. Nordnets MCP er i lukket beta, og tilmeldingen sker på mcp.beta@nordnet.dk. Indtil da bruger appen CSV-importen på forsiden. <a href="https://github.com/Bronimo25/aktier/blob/main/docs/nordnet-mcp-plan.md">Se planen</a></p></div>
 </div>
 
-</div></main></div></div>
+</div></main></div><nav id="mnav" aria-label="Menu"></nav></div>
 <script src="vendor/supabase-2.120.0.js"></script>
 <script src="vendor/chart-4.4.1.js"></script>
 <script src="bronimo-sheet.js"></script>
