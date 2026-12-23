@@ -14,6 +14,8 @@ Aktie command center – aktier.bronimo.dk (GitHub Pages, ingen build)
 - `calc.js`, `placement.js` og `style.css` deles af de to sider.
 - `vendor/`: supabase-js og Chart.js med fast version. Skift filnavn i `index.html` og `sw.js` ved opdatering.
 - `supabase/`: edge-funktioner og migrationer. De udrulles særskilt; merge udruller kun hjemmesiden.
-  `aktie-prices-cron` og `aktie-paper-cron` udrulles med verify_jwt=false, de andre med true.
+  `aktie-prices-cron`, `aktie-paper-cron` og `aktie-papirer` udrulles med verify_jwt=false, de andre med true.
+- Efter en import (`afterImport` i `app.js`) henter appen selv kurser, slår nye papirer op, tjekker for fejl og laver en ny AI-analyse. Analysen springes over, hvis filen ikke gav nye transaktioner. `importtjek.js` er reglerne for fejl (minus på kontoen, overførsel uden modpost, salg uden køb, manglende kurs eller skattekategori).
+- `supabase/functions/aktie-papirer` udfylder tomme felter på nye papirer: `abis.js` slår skattekategorien op i Skats egen Excel-liste (årets ark på skat.dk), AI med websøgning finder resten, og `rens.js` kontrollerer svaret. `{"dry":true}` viser svaret uden at gemme.
 - Tests: `cd tests && node --test`
 - Nordnets «Resultat» står i papirets egen valuta. Brug beløbene i kroner.

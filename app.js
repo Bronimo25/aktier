@@ -396,6 +396,7 @@ function actionItems(){
   /* Børn */
   L.filter(o=>o.child).forEach(o=>{const fr=RV('personfradrag'),left=fr-o.fradragBrugt;
     I('barn-'+o.name,left>1?'ok':'',`${o.name}: personfradrag ${left>1?'ikke brugt op':'brugt'}`,left>1?`Estimeret kapitalindkomst i år er ca. ${kr(Math.max(0,o.kap))} mod et fradrag på ${kr(fr)}. Der er ca. ${kr(left)} tilbage, som kan dække kapitalindkomst skattefrit. Det gælder ikke på aktiesparekonto.`:`Fradraget på ${kr(fr)} er dækket af kapitalindkomsten. Yderligere kapitalindkomst beskattes.`,'Personfradraget kan bruges mod kapitalindkomst (fx lagerbeskattede ETF\'er uden for positivlisten), men kun den del af aktieindkomst, der ligger over progressionsgrænsen. Gaver fra forældre kan ændre, hvem der beskattes af udbytte og renter. Tjek reglerne på skat.dk, og tag barnets øvrige indkomst med.')});
+  cashIssues().forEach(i=>I(i.key,i.sev,esc(i.title),esc(i.body)));
   /* Placering og data */
   const bad=(placement(hs).match(/class="tip bad"/g)||[]).length;
   if(bad)I('plac','bad',`${bad} fejlplaceringer af ETF'er/fonde`,'Se placeringstjekket på fanen Skat & konti for detaljer og begrundelse.','Flytning kræver typisk salg og kan udløse skat. Vurder gevinst og omkostninger først (brug «Hvad nu hvis» nedenfor).');
@@ -520,7 +521,7 @@ $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;
     depots.map((d,i)=>{const m=accounts.find(a=>a.nordnet_match&&a.nordnet_match===d);
       const rs=pending.filter(r=>r.depot===d),ds=rs.map(r=>r.booking_date).sort(),nt=[...new Set(rs.map(r=>r.note).filter(n=>n&&!/^(FM-|Internal)/i.test(n)))].slice(0,3).join(', ');
       return`<tr><td>${esc(d)||'(tom)'}</td><td>${rs.length}</td><td>${ds[0]} – ${ds[ds.length-1]}</td><td class="muted">${esc(nt)}</td><td><select data-dep="${esc(d)}"><option value=""${m?'':' selected'}>Vælg konto …</option><option value="-">Spring over</option>${accounts.map(a=>`<option value="${a.id}"${m&&m.id===a.id?' selected':''}>${esc(a.name)}</option>`).join('')}</select></td></tr>`}).join('')+
-    '</table><div class="row"><button id="doImport">Importér</button><span class="muted" id="depMsg"></span></div><div id="impMsg" class="muted"></div>';
+    '</table><div class="row"><button id="doImport">Importér</button><span class="muted" id="depMsg"></span></div><div id="impMsg" class="muted"></div><div id="impFlow" aria-live="polite"></div>';
   $('doImport').onclick=runImport;
   const ready=()=>{const n=[...document.querySelectorAll('[data-dep]')].filter(s=>!s.value).length;$('doImport').disabled=n>0;$('depMsg').textContent=n?`Vælg konto for ${n===1?'det sidste depot':n+' depoter'} først.`:''};
   document.querySelectorAll('[data-dep]').forEach(s=>s.onchange=ready);ready()};
@@ -535,13 +536,40 @@ async function runImport(){
     const rows=pending.map(r=>({account_id:map[r.depot],nordnet_id:r.nordnet_id,booking_date:r.booking_date,trade_date:r.trade_date,tx_type:r.tx_type,
       security:r.security,isin:r.isin,quantity:r.quantity,price:r.price,fees:r.fees,currency:r.currency,amount:r.amount,purchase_value:r.purchase_value,result:r.result,note:r.note}));
     const seen=new Set();const uniq=rows.filter(r=>{const k=r.account_id+r.nordnet_id;if(seen.has(k))return false;seen.add(k);return true});
-    for(let i=0;i<uniq.length;i+=500){const{error}=await sb.from('aktie_transactions').upsert(uniq.slice(i,i+500),{onConflict:'account_id,nordnet_id',ignoreDuplicates:true});if(error)throw error}
+    let added=0;for(let i=0;i<uniq.length;i+=500){const{data,error}=await sb.from('aktie_transactions').upsert(uniq.slice(i,i+500),{onConflict:'account_id,nordnet_id',ignoreDuplicates:true}).select('id');if(error)throw error;added+=data.length}
     // værdipapirer
     const kindOf=t=>/etf/i.test(t||'')?'etf':/aktie/i.test(t||'')?'aktie':/fond/i.test(t||'')?'fond':/obl/i.test(t||'')?'obligation':null;
     const sm={};pending.forEach(r=>{if(r.isin&&!secs[r.isin]&&!sm[r.isin])sm[r.isin]={isin:r.isin,name:r.security,kind:kindOf(r.sectype)}});
     if(Object.keys(sm).length){const{error}=await sb.from('aktie_securities').upsert(Object.values(sm),{onConflict:'isin',ignoreDuplicates:true});if(error)throw error}
-    $('impMsg').textContent='Færdig.';pending=null;await reload();
+    $('impMsg').textContent=added?`${added} ${added===1?'ny transaktion':'nye transaktioner'} importeret.`:'Ingen nye transaktioner. Alt i filen var der i forvejen.';pending=null;
+    await afterImport(added,Object.keys(sm));
   }catch(e){console.error(e);$('impMsg').textContent='Fejl: '+(e.message||e);$('doImport').disabled=false}}
+/* Efter import: kurser, oplysninger om nye papirer, tjek og AI-analyse. Et trin, der fejler, stopper ikke de næste. */
+async function freshLoad(force){if(loading)await loading;const t=lastLoad;await reload(force);if(lastLoad===t)throw new Error('Data kunne ikke hentes igen')}
+async function afterImport(added,fresh){
+  const box=$('impFlow'),steps=[],later='<p class="muted">Lad siden være åben, til alle trin er færdige.</p>';let tail=later;
+  const draw=()=>{box.innerHTML=`<ul class="flow">${steps.map(s=>`<li class="${s.st}"><b>${s.t}</b>${s.msg?`<div class="muted">${s.msg}</div>`:''}</li>`).join('')}</ul>${tail}`};
+  const run=async(t,f)=>{const s={t,st:'nu',msg:''};steps.push(s);draw();
+    try{const r=await f(m=>{s.msg=esc(m);draw()});s.st=r.warn?'obs':'ok';s.msg=r.msg}catch(e){console.error(e);s.st='obs';s.msg='Lykkedes ikke: '+esc(e.message||e)}draw();return s.st==='ok'};
+  const loaded=await run('Henter de nye tal',async()=>{await freshLoad();return{msg:''}});
+  if(!loaded){tail='<p class="muted">Genindlæs siden, og importér filen igen. Der kommer ingen dubletter.</p>';return draw()}
+  await run('Henter kurser',async()=>{
+    // Kurser, der er sat i hånden (fx konkursramte papirer), røres ikke
+    const isins=[...new Set([...compute({full:true}).holdings.filter(h=>h.sec.price_source!=='manuel').map(h=>h.isin),BENCH])];
+    const{ok,bad}=await fetchPrices(isins);await freshLoad(true);
+    return{warn:bad.length>0,msg:`${ok} af ${isins.length} kurser opdateret.`+(bad.length?' Mangler: '+esc(bad.map(r=>nm(r.isin,(secs[r.isin]||{}).name||r.isin)).join(', '))+'.':'')}});
+  const want=lookupIsins(fresh);
+  if(want.length)await run('Slår nye papirer op',async say=>{const res=[];
+    for(let i=0;i<want.length;i+=4){say(`${Math.min(i+4,want.length)} af ${want.length} …`);
+      const{data,error}=await sb.functions.invoke('aktie-papirer',{body:{isins:want.slice(i,i+4)}});if(error)throw error;if(data.error)throw new Error(data.error==='no_key'?'API-nøglen mangler':data.error);res.push(...data.results)}
+    await freshLoad();
+    return{warn:res.some(r=>!r.ok),msg:res.map(r=>{const s=secs[r.isin]||{},n=esc(nm(r.isin,s.name||r.isin));if(!r.ok)return`${n}: ikke fundet (${esc(r.reason)})`;
+      const src=/^https:\/\//.test(r.tax_source||'')?` (<a href="${esc(r.tax_source)}" target="_blank" rel="noopener">kilde</a>)`:'';
+      return`${n}: ${esc([KINDS[s.kind],s.region,s.sector||(s.sector_weights?'bredt fordelt':'')].filter(Boolean).join(', '))}${s.skattekategori?', '+(s.skattekategori==='aktiebaseret'?'på positivlisten':'ikke på positivlisten')+src:''}`}).join('<br>')}});
+  await run('Tjekker for fejl',async()=>{const l=importIssues();
+    return{warn:l.length>0,msg:l.length?l.map(i=>`<div class="tip ${i.sev}"><div><b>${esc(i.title)}</b>${esc(i.body)}${i.isin?` <a href="https://minask.dk/skat-positivliste?q=${encodeURIComponent(i.isin)}" target="_blank" rel="noopener">Tjek minask.dk</a>`:''}</div></div>`).join(''):'Ingen fejl fundet.'}});
+  if(added)await run('Laver ny AI-analyse',async()=>{const r=await runAI();if(!r.ok)throw new Error(r.msg);return{msg:esc(aiNow.r.resume||'')+' <button type="button" class="secondary sm" data-go="overblik">Se analysen</button>'}});
+  tail=added?'':'<p class="muted">AI-analysen er ikke kørt igen, fordi der ikke var noget nyt.</p>';draw()}
 
 
 /* ---------- Flere grafer og detaljesider ---------- */
@@ -778,29 +806,31 @@ function setAI(v){aiNow=v;showAI(v.r,v.ts);try{localStorage.setItem('aktier.ai',
   const l=(v.old||[]);$('aiOld').innerHTML=l.length?`<label class="muted">Tidligere analyser <select id="aiPick"><option value="">Nyeste (${esc(v.ts)})</option>${l.map((o,i)=>`<option value="${i}">${esc(o.ts)}</option>`).join('')}</select></label>`:'';
   const p=$('aiPick');if(p)p.onchange=()=>{const o=p.value===''?v:l[+p.value];showAI(o.r,o.ts)}}
 try{const c=JSON.parse(localStorage.getItem('aktier.ai')||'null');if(c)setAI(c)}catch{}
-$('aiBtn').onclick=async()=>{
-  const b=$('aiBtn');b.disabled=true;$('aiOut').innerHTML='<p class="muted">Tjekker årets regler og lofter …</p>';
+$('aiBtn').onclick=()=>runAI();
+/* Svarer {ok,msg}, så importen kan vise, hvordan det gik */
+async function runAI(){
+  const b=$('aiBtn');if(b.disabled)return{ok:false,msg:'En analyse er allerede i gang'};b.disabled=true;let res={ok:false,msg:'Analysen fejlede'};$('aiOut').innerHTML='<p class="muted">Tjekker årets regler og lofter …</p>';
   try{await refreshRules(false)}catch(e){console.warn(e)}
   $('aiOut').innerHTML='<p class="muted">Analyserer …</p>';
   try{
     const{data,error}=await sb.functions.invoke('aktie-analyse',{body:{summary:aiSummary()}});
     if(error)throw error;
-    if(data.error==='no_key')$('aiOut').innerHTML='<div class="tip warn"><div><b>API-nøgle mangler</b>Læg din Anthropic API-nøgle ind som secret <code>AKTIE_ANTHROPIC_API_KEY</code> i Supabase (Edge Functions → Secrets), og prøv igen.</div></div>';
-    else if(data.error==='anthropic')$('aiOut').innerHTML=`<div class="tip bad"><div><b>Claude API fejlede (${esc(data.status)})</b>${esc(data.message||'')}</div></div>`;
-    else if(data.error==='parse')$('aiOut').innerHTML='<div class="tip warn"><div><b>Claudes svar kunne ikke læses</b>Prøv «Analysér portefølje» igen. Spredningsforslaget herunder er stadig det regelbaserede udkast.</div></div>';
+    if(data.error==='no_key')res.msg='API-nøglen mangler',$('aiOut').innerHTML='<div class="tip warn"><div><b>API-nøgle mangler</b>Læg din Anthropic API-nøgle ind som secret <code>AKTIE_ANTHROPIC_API_KEY</code> i Supabase (Edge Functions → Secrets), og prøv igen.</div></div>';
+    else if(data.error==='anthropic')res.msg=`Claude API fejlede (${data.status}) ${data.message||''}`,$('aiOut').innerHTML=`<div class="tip bad"><div><b>Claude API fejlede (${esc(data.status)})</b>${esc(data.message||'')}</div></div>`;
+    else if(data.error==='parse')res.msg='Claudes svar kunne ikke læses. Prøv «Analysér portefølje» på forsiden',$('aiOut').innerHTML='<div class="tip warn"><div><b>Claudes svar kunne ikke læses</b>Prøv «Analysér portefølje» igen. Spredningsforslaget herunder er stadig det regelbaserede udkast.</div></div>';
     else if(data.error)throw new Error(data.error);
-    else{const now=new Date(),v={r:data.result,ts:now.toLocaleString('da-DK'),at:now.toISOString(),old:aiNow?[{r:aiNow.r,ts:aiNow.ts},...(aiNow.old||[])].slice(0,12):[]};setAI(v);renderDiv();
+    else{const now=new Date(),v={r:data.result,ts:now.toLocaleString('da-DK'),at:now.toISOString(),old:aiNow?[{r:aiNow.r,ts:aiNow.ts},...(aiNow.old||[])].slice(0,12):[]};setAI(v);renderDiv();res={ok:true};
       const{error:e2}=await sb.from('aktie_state').upsert({key:'ai',value:v,updated_at:v.at});if(e2)console.warn('ai',e2)}
-  }catch(e){$('aiOut').innerHTML=`<div class="tip bad"><div><b>Kunne ikke lave analysen</b>${esc(e.message||e)}</div></div>`}
-  b.disabled=false};
+  }catch(e){if(!res.ok)res.msg=String(e.message||e);$('aiOut').innerHTML=`<div class="tip bad"><div><b>Kunne ikke lave analysen</b>${esc(e.message||e)}</div></div>`}
+  b.disabled=false;return res}
 
+async function fetchPrices(isins){const{data,error}=await sb.functions.invoke('aktie-prices',{body:{isins}});if(error)throw error;
+  return{ok:data.results.filter(r=>r.ok).length,bad:data.results.filter(r=>!r.ok)}}
 $('refreshPrices').onclick=async()=>{
   const isins=[...new Set([...compute().holdings.map(h=>h.isin),BENCH])];if(isins.length<2)return;
   const b=$('refreshPrices');b.disabled=true;$('priceMsg').textContent='Henter kurser…';
   try{
-    const{data,error}=await sb.functions.invoke('aktie-prices',{body:{isins}});
-    if(error)throw error;
-    const ok=data.results.filter(r=>r.ok).length,bad=data.results.filter(r=>!r.ok);
+    const{ok,bad}=await fetchPrices(isins);
     $('priceMsg').textContent=`${ok} af ${isins.length} kurser opdateret`+(bad.length?` · mangler: ${bad.map(r=>nm(r.isin,r.isin)+' ('+r.reason+')').join(', ')}`:'');
     await reload(true);
   }catch(e){$('priceMsg').textContent='Kunne ikke hente kurser: '+(e.message||e)}
