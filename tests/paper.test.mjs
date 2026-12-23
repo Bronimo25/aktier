@@ -155,3 +155,26 @@ test('nødbremsen stopper køb hos de aktive agenter, men ikke månedsspar', () 
   assert.ok(Object.keys(on).length > 3); assert.ok(r.trades.every((t) => t.side === 'sell' || !on[t.d]));
   assert.equal(run('maaned', h, {}, { kinds }).brake, null);
 });
+
+test('paperPrices: antal, gennemsnitlig købskurs og salgskurs, også uden gemt kurs', () => {
+  const at = (id, d) => ({ '2026-01-01': 100, '2026-01-02': 200, '2026-01-05': 180 })[d];
+  const r = plain(f('paperPrices')([
+    { d: '2026-01-01', isin: 'A', side: 'buy', value: 1000 },
+    { d: '2026-01-02', isin: 'A', side: 'buy', value: 2000 },
+    { d: '2026-01-05', isin: 'A', side: 'sell', value: 900 },
+    { d: '2026-01-06', isin: 'A', side: 'sell', value: 100 },
+  ], at));
+  assert.deepEqual([r.trades[1].qty, r.trades[1].buyPx, r.trades[1].sellPx], [10, 200, null]);
+  assert.deepEqual([r.trades[2].qty, r.trades[2].buyPx, r.trades[2].sellPx], [5, 150, 180]);
+  assert.equal(r.trades[3].qty, undefined); // ingen kurs den dag: vis intet i stedet for et gæt
+  assert.deepEqual(r.pos.A, { qty: 15, avg: 150 });
+});
+
+test('paperRun: antal gange kurs giver beløbet på hver handel', () => {
+  const r = run('trend', { A: ser((i) => 100 + 20 * Math.sin(i / 25)), C: ser((i) => 50 + i * 0.1), [B]: ser((i) => 100 + i * 0.05) }, {});
+  assert.ok(r.trades.length > 2);
+  for (const t of r.trades) assert.ok(Math.abs(t.qty * t.px - t.value) < 1e-6);
+  const p = plain(f('paperPrices')(r.trades, () => null));
+  for (const h of r.positions) assert.ok(p.pos[h.isin].qty > 0);
+  assert.equal(Object.keys(p.pos).length, r.positions.length);
+});
