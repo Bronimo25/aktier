@@ -11,23 +11,12 @@
 <style>
 .back{font-size:.9rem;text-decoration:none;color:var(--muted)}
 .fields{align-items:end}.fields label,.sw label{display:flex;flex-direction:column;gap:.3rem;font-size:.85rem;color:var(--muted)}.fields input{width:9.5rem}
-.hd{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}.hd .sub{margin-bottom:0}.lead{max-width:70ch;margin:.5rem 0 0}
-.seg{display:inline-flex;padding:4px;gap:2px;border:1px solid var(--line);border-radius:14px;background:var(--field)}.seg button{border:none;box-shadow:none;background:transparent;color:var(--muted);padding:.45rem .85rem;border-radius:10px;font-size:.85rem}.seg button[aria-pressed=true]{background:var(--accent-soft);color:var(--pos)}
-.note{margin:0 0 1rem;padding:.6rem .85rem;border-radius:12px;background:var(--chipbg);color:var(--tiptext);font-size:.85rem}
 .chip{padding:.18rem .55rem;font-size:.72rem}.grid2{align-items:start}#aiNow{align-items:stretch}.aic .syn{display:-webkit-box;-webkit-line-clamp:7;-webkit-box-orient:vertical;overflow:hidden}
-/* Stillingen */
-.lr{display:grid;grid-template-columns:1.6rem minmax(12rem,1.3fr) minmax(8rem,2fr) 90px 8.5rem;gap:.1rem 1rem;align-items:center;padding:.75rem .5rem;border-bottom:1px solid var(--line);color:inherit;text-decoration:none;border-radius:10px}
-a.lr:hover{background:var(--hover)}a.lr:focus-visible,.pick a:focus-visible,.ag:focus-visible,.more:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.lr .rk{color:var(--muted);font-variant-numeric:tabular-nums}.lr .nm{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap}.lr .nm b{font-weight:600}
-.lr .bar{position:relative;height:22px}.lr .bar i{position:absolute;top:5px;height:12px;border-radius:4px}.bar .up{background:var(--pos)}.bar .dn{background:var(--neg)}.lr .bar .ix{top:0;height:22px;width:2px;margin-left:-1px;border-radius:0;background:var(--ink);opacity:.65}
-.spark{width:90px;height:28px;display:block}.lr .rt{text-align:right;font-variant-numeric:tabular-nums}.lr .rt b{font-size:1.05rem;font-weight:600}.lr .rt small{display:block;color:var(--muted);font-size:.75rem}
-.lr .mt{grid-column:2/-1;color:var(--muted);font-size:.78rem}.lr .why{grid-column:3/-1}.lr.off b,.lr.idx{color:var(--muted)}
 /* Handler, beholdning og dagbog */
 .pill{flex:none;display:inline-block;min-width:3.1rem;text-align:center;padding:.15rem .5rem;border-radius:7px;font-size:.72rem;font-weight:600}.pill.buy{background:var(--accent-soft);color:var(--pos)}.pill.sell{background:color-mix(in srgb,var(--amber) 18%,transparent);color:color-mix(in srgb,var(--amber) 80%,var(--ink))}
 .ev{padding:.7rem 0;border-bottom:1px solid var(--line)}.ev:last-child{border-bottom:none}.e1{display:flex;gap:.6rem;align-items:baseline}.e1 b{font-weight:600;min-width:0;overflow-wrap:anywhere}.amt{margin-left:auto;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.amt em{font-style:normal;display:block;font-size:.8rem}.ev .muted{margin-top:.25rem}.ev .why{margin-top:.3rem;font-size:.88rem;line-height:1.5;color:var(--tiptext)}
-.ag{color:inherit;text-decoration:underline;text-decoration-color:var(--bdr2);text-underline-offset:3px}.more{display:inline-block;color:var(--pos);margin-top:.8rem;font-size:.88rem;font-weight:600;text-decoration:none}
+.ag{color:inherit;text-decoration:underline;text-decoration-color:var(--bdr2);text-underline-offset:3px}
 .day{margin:1.1rem 0 .1rem;font-size:.75rem;font-weight:600;color:var(--th)}.day:first-child{margin-top:0}
-.hr{padding:.6rem 0}.h1{display:flex;justify-content:space-between;gap:1rem;font-variant-numeric:tabular-nums}.h1 b{font-weight:600}.wb{height:6px;margin:.4rem 0;border-radius:4px;background:var(--chipbg);overflow:hidden}.wb i{display:block;height:100%;border-radius:4px;background:var(--accent)}
 .cols{columns:2;column-gap:2.5rem}.cols .hr{break-inside:avoid}
 .ah{display:flex;gap:.7rem;align-items:center;flex-wrap:wrap}.ah h2{margin:0}.aic{display:flex;flex-direction:column}.aic .more{margin-top:auto;padding-top:1rem}.aic p{margin:.5rem 0}.syn{line-height:1.6}
 .ords{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}.ord{display:inline-flex;gap:.45rem;align-items:center;padding:.3rem .7rem .3rem .3rem;border:1px solid var(--line);border-radius:10px;font-size:.85rem}.ord em{font-style:normal;color:var(--muted)}
@@ -36,8 +25,7 @@ a.lr:hover{background:var(--hover)}a.lr:focus-visible,.pick a:focus-visible,.ag:
 .pick{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-bottom:1.4rem;padding:2px}.pick a{flex:none;padding:.5rem .85rem;border:1px solid var(--line);border-radius:999px;color:var(--navtxt);text-decoration:none;font-size:.86rem}.pick a.on{background:var(--accent-soft);color:var(--pos);border-color:transparent;font-weight:600}
 .tt td{vertical-align:top}.tt small{display:block;margin-top:.2rem;font-size:.78rem;font-weight:400;color:var(--muted)}.tt .hd1 .e1{align-items:center}.tt details{margin-top:.3rem;font-size:.85rem;line-height:1.5;color:var(--tiptext);max-width:60ch}.tt summary{cursor:pointer;color:var(--pos);font-size:.8rem}
 @media(min-width:861px){#mnav{display:none}}
-@media(max-width:860px){.fields label{flex:1 1 calc(50% - .5rem);min-width:0}.fields input,.fields select{width:100%}.seg{display:flex;width:100%}.seg button{flex:1}.hd>div{width:100%}
- .lr{grid-template-columns:1.2rem minmax(0,1fr) auto;padding:.8rem .1rem;gap:.35rem .6rem}.lr .rk{grid-row:1}.lr .nm{grid-row:1;grid-column:2}.lr .rt{grid-row:1;grid-column:3}.lr .bar{grid-row:2;grid-column:2/-1;height:16px}.lr .bar i{top:4px;height:8px}.lr .bar .ix{height:16px}.lr .spark{display:none}.lr .mt{grid-row:3}.lr .why{grid-column:2/-1}
+@media(max-width:860px){.fields label{flex:1 1 calc(50% - .5rem);min-width:0}.fields input,.fields select{width:100%}
  .box .tt,.tt tbody{display:block;overflow:visible}.tt .th{display:none}.tt tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem .8rem;padding:.9rem 0;border-bottom:1px solid var(--line)}.tt tr:last-child{border-bottom:none}.tt td{padding:0;border:none;text-align:left;font-size:.88rem;white-space:normal}.box .tt td:first-child{position:static;background:none;grid-column:1/-1}.tt td[data-l]:before{content:attr(data-l);display:block;font-size:.72rem;color:var(--muted)}
  .cols{columns:1}.sw label{flex:1 1 9rem}.sw button{flex:1 1 7rem}#mnav button span{overflow:hidden;text-overflow:ellipsis;max-width:100%}}
 </style>

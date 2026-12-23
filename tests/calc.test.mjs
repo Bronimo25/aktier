@@ -67,3 +67,33 @@ test('import læser danske tal og datoer', () => {
   const r = run("parseNordnet('Id;Bogføringsdag;Depot;Transaktionstype;ISIN;Antal;Beløb\\n7;01-12-2026;99;KØBT;DK1;2;-1.234,50')");
   assert.equal(r[0].amount, -1234.5); assert.equal(r[0].booking_date, '2026-12-01');
 });
+
+const iso = (d) => { const x = new Date(); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); };
+const days = (n, p) => Array.from({ length: n + 1 }, (_, i) => ({ d: iso(i - n), p: p(i, n) }));
+
+test('dag for dag: indskud tæller ikke som afkast, og sidste punkt er værdien nu', () => {
+  const run = app({ accounts: [free], secs: { A: { isin: 'A', kind: 'aktie', price: 120 } }, hist: { A: days(60, () => 100) }, txs: [
+    tx('a', iso(-50), 'INDBETALING', 1000), tx('a', iso(-50), 'KØBT', -1000, { isin: 'A', quantity: 10 }),
+    tx('a', iso(-20), 'INDBETALING', 2000), tx('a', iso(-20), 'KØBT', -2000, { isin: 'A', quantity: 20 })] });
+  const s = run(`dailySeries(compute(),'${iso(-30)}')`);
+  assert.equal(s[0].value, 1000); assert.equal(s[0].netDep, 1000); assert.equal(s[0].gain, 0);
+  assert.deepEqual([s.at(-2).value, s.at(-2).cost, s.at(-2).gain], [3000, 3000, 0]);
+  assert.deepEqual([s.at(-1).d, s.at(-1).value, s.at(-1).gain], [iso(0), 3600, 600]);
+  assert.ok(s.every((x) => ![0, 6].includes(new Date(x.d + 'T12:00:00').getDay()) || x.d === iso(0)));
+});
+
+test('kursændring måles fra sidste lukkekurs før datoen og er ukendt, når kursen er for gammel', () => {
+  const run = app({ secs: { A: { isin: 'A', price: 110 }, B: { isin: 'B', price: 5 } }, hist: { A: days(30, (i, n) => (i < n - 5 ? 80 : 100)), B: [{ d: iso(-60), p: 4 }] } });
+  assert.ok(Math.abs(run(`priceChange('A','${iso(0)}')`) - 0.1) < 1e-9);
+  assert.ok(Math.abs(run(`priceChange('A','${iso(-10)}')`) - 0.375) < 1e-9);
+  assert.equal(run(`priceChange('B','${iso(0)}')`), null);
+  assert.equal(run(`priceChange('X','${iso(0)}')`), null);
+});
+
+test('indeks: en portefølje, der kun ejer indekset, følger indekset', () => {
+  const H = [['2025-01-31', 100], ['2025-02-28', 110], ['2025-03-31', 121]].map(([d, p]) => ({ d, p }));
+  const run = app({ accounts: [free], secs: { W: { isin: 'W', kind: 'etf', price: 121 } }, hist: { W: H }, txs: [tx('a', '2025-01-31', 'INDBETALING', 1000), tx('a', '2025-01-31', 'KØBT', -1000, { isin: 'W', quantity: 10 })] });
+  const x = run("indexPath(compute().series,'W')");
+  assert.ok(Math.abs(x.o - 0.21) < 1e-3 && Math.abs(x.r - 0.21) < 1e-3, JSON.stringify([x.o, x.r]));
+  assert.equal(run("indexPath(compute().series,'findes-ikke').why"), 'hist');
+});
