@@ -111,9 +111,9 @@ function paperRun(key,M,cfgIn){
     const E=eqNow(),wait=[];pend.sort((a,b)=>(a.side==='sell'?0:1)-(b.side==='sell'?0:1)||(b.rank||0)-(a.rank||0));
     for(const o of pend){const k=S[o.isin].at[d];if(k==null){wait.push(o);continue}const px=S[o.isin].p[k],q=pos[o.isin];
       if(o.side==='sell'){if(!q)continue;const qty=o.value?Math.min(q.qty,o.value/px):q.qty,v=qty*px,f=paperFee(v,S[o.isin].cur,cfg),cost=q.cost*qty/q.qty;cash+=v-f;fees+=f;
-        trades.push({d,isin:o.isin,side:'sell',value:v,fee:f,reason:o.reason,pnl:v-f-cost});q.qty-=qty;q.cost-=cost;if(q.qty<1e-9){delete pos[o.isin];sold[o.isin]=n}}
+        trades.push({d,isin:o.isin,side:'sell',qty,px,value:v,fee:f,reason:o.reason,pnl:v-f-cost});q.qty-=qty;q.cost-=cost;if(q.qty<1e-9){delete pos[o.isin];sold[o.isin]=n}}
       else{if(!q&&!free&&Object.keys(pos).length>=cfg.maxHoldings)continue;const c=S[o.isin].cur,v=Math.min(o.value||E*cfg.maxPct/100,paperMax(cash,c,cfg));if(v<Math.min(500,(o.value||500)*.5))continue;const f=paperFee(v,c,cfg);cash-=v+f;fees+=f;
-        const p=q||(pos[o.isin]={qty:0,cost:0,since:d,bars:0,px});p.qty+=v/px;p.cost+=v+f;trades.push({d,isin:o.isin,side:'buy',value:v,fee:f,reason:o.reason,pnl:null})}}
+        const p=q||(pos[o.isin]={qty:0,cost:0,since:d,bars:0,px});p.qty+=v/px;p.cost+=v+f;trades.push({d,isin:o.isin,side:'buy',qty:v/px,px,value:v,fee:f,reason:o.reason,pnl:null})}}
     pend=wait;
     // 2) værdi ved dagens slutning
     for(const i of M.ids){const k=S[i].at[d];if(k!=null){last[i]=S[i].p[k];if(pos[i])pos[i].bars++}}
@@ -133,6 +133,16 @@ function paperRun(key,M,cfgIn){
   const closed=trades.filter(t=>t.side==='sell'),divSum=divs.reduce((s,x)=>s+x.value,0);
   return{ok:true,cfg,start,brake:brk,equity,trades,divs,cash,pending:todo,positions:Object.entries(pos).map(([isin,q])=>({isin,value:q.qty*last[isin],gain:q.qty*last[isin]-q.cost,since:q.since})).sort((a,b)=>b.value-a.value),
     stats:{divs:divSum,end,ret:end/cfg.capital-1,live,maxDD:dd,trades:trades.length,winRate:closed.length?closed.filter(t=>t.pnl>0).length/closed.length:null,fees}}}
+
+/* Antal, købskurs og salgskurs på handlerne. Købskursen er gennemsnittet af købene uden omkostninger.
+   Mangler kursen på handlen (AI-agenterne), slås dagens lukkekurs op. Returnerer også de positioner, der er åbne til sidst. */
+function paperPrices(trades,priceAt){
+  const pos={};
+  const out=trades.map(t=>{const id=t.isin||t.symbol,px=t.px||priceAt(id,t.d);if(!px)return t;
+    const qty=t.qty||t.value/px,p=pos[id]||(pos[id]={qty:0,avg:0});
+    if(t.side==='buy'||t.side==='koeb'){p.avg=(p.avg*p.qty+qty*px)/(p.qty+qty);p.qty+=qty;return{...t,qty,px,buyPx:px,sellPx:null}}
+    const buyPx=p.avg||null;p.qty-=qty;if(p.qty<1e-6)delete pos[id];return{...t,qty,px,buyPx,sellPx:px}});
+  return{trades:out,pos}}
 
 /* Rækker til aktie_paper_log: én pr. agent og dag fra live-start til og med den seneste dag, aktielisten har færdige kurser for.
    Senere dage kan mangle kurser og må ikke gemmes, for rækkerne kan ikke rettes. */
