@@ -1,6 +1,6 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import Anthropic from 'npm:@anthropic-ai/sdk@1.25.0';
-import { accept, advance, critique, equity, fresh, learn, LIM, market, PRICE, table, trace, usd } from './engine.js';
+import { accept, advance, critique, equity, fresh, learn, LIM, market, PRICE, ready, table, trace, usd } from './engine.js';
 
 // AI-agenter til papirhandel med falske penge. Kaldes hvert tiende minut om morgenen: første kald sender dagens analyse som batch
 // (halv pris, ingen tidsgrænse), de næste henter svaret. Ingen adgang til Nordnet eller den rigtige portefølje.
@@ -91,7 +91,7 @@ Deno.serve(async (req) => {
     };
     const { data: ends, error: e1 } = await sb.from('aktie_paper_universe').select('a:bars->-1->>0,b:bars->-2->>0');
     if (e1) throw e1;
-    const D = (ends || []).map((x: any) => (x.a && x.a < today ? x.a : x.b) || '').sort().pop();
+    const D = ready((ends || []).map((x: any) => (x.a && x.a < today ? x.a : x.b) || '').filter(Boolean));
     if (!D) return json({ error: 'ingen kurser' });
 
     const run = async (row: any) => {
@@ -170,7 +170,7 @@ Deno.serve(async (req) => {
       const lim = new Date(now.getTime() + 14 * 864e5).toISOString().slice(0, 10), soon = Object.keys(state.pos).filter((k) => m.M[k]?.er && m.M[k].er.d <= lim).map((k) => `- ${nm(k)}: ${m.M[k].er.d}${m.M[k].er.est ? ' (skøn)' : ''}`).join('\n') || 'Ingen kendte.';
       const closed = (state.closed || []).map((c: any) => `- ${nm(c.symbol)}: købt ${c.since}, solgt ${c.d}, samlet resultat inkl. udbytte ${Math.round(c.pnl)} kr. Begrundelse for købet: ${c.why} Begrundelse for salget: ${c.sold}`).join('\n') || 'Ingen.';
       const lessons = (exp || []).map((x: any) => `- ${nm(x.symbol)}, solgt ${x.solgt}, ${Math.round(x.resultat)} kr.: ${x.troede} ${x.skete} Fremover: ${x.fremover}`).join('\n') || 'Ingen endnu.';
-      const prompt = `I dag er ${today}. Tallene er lukkekurser til og med ${D}, i danske kroner.
+      const prompt = `I dag er ${today}. Tallene er lukkekurser til og med ${D}, omregnet til danske kroner. For udenlandske aktier er udviklingen derfor både aktiens og valutaens: stiger dollaren, ser en amerikansk aktie stærkere ud, end den er i dollar. Tag højde for det, når du sammenligner aktier eller vurderer, hvor tæt en aktie er på toppen.
 
 <portefoelje>
 Værdi ${Math.round(E)} kr., startede med ${LIM.capital} kr. den ${state.start}. Kontanter ${Math.round(state.cash)} kr. (${pc(state.cash / E)}).

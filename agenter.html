@@ -12,6 +12,9 @@
 .back{font-size:.9rem;text-decoration:none;color:var(--muted)}
 .fields{align-items:end}.fields label,.sw label{display:flex;flex-direction:column;gap:.3rem;font-size:.85rem;color:var(--muted)}.fields input{width:9.5rem}
 .chip{padding:.18rem .55rem;font-size:.72rem}.grid2{align-items:start}#aiNow{align-items:stretch}.aic .syn{display:-webkit-box;-webkit-line-clamp:7;-webkit-box-orient:vertical;overflow:hidden}
+/* Købt og på vej */
+.fr{display:grid;grid-template-columns:minmax(8rem,.8fr) minmax(0,1.6fr) minmax(0,1.6fr) minmax(8rem,.8fr);gap:.8rem 1.6rem;padding:1rem 0;border-bottom:1px solid var(--line)}.fa{font-weight:600;display:flex;flex-wrap:wrap;gap:.4rem;align-content:flex-start}.fc h4{margin:0 0 .5rem;font-size:.82rem;font-weight:600}.fc h4 span{font-weight:400;color:var(--muted)}.fc p{margin:0;font-size:.88rem}
+.fl{list-style:none;margin:0;padding:0;display:grid;gap:.45rem}.fl li{display:flex;gap:.55rem;align-items:baseline;font-size:.9rem}.fn{min-width:0;overflow-wrap:anywhere}.fv{margin-left:auto;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--muted)}.fv em{display:block;font-style:normal;font-size:.8rem}.fc .more{margin-top:.5rem}.fi{padding:1rem 0 .4rem;font-size:.9rem}.fi b{font-weight:600}.fi ul{list-style:none;margin:.5rem 0 0;padding:0;display:grid;gap:.4rem}.fi li{display:flex;flex-wrap:wrap;gap:.1rem .7rem;align-items:baseline}
 /* Handler, beholdning og dagbog */
 .pill{flex:none;display:inline-block;min-width:3.1rem;text-align:center;padding:.15rem .5rem;border-radius:7px;font-size:.72rem;font-weight:600}.pill.buy{background:var(--accent-soft);color:var(--pos)}.pill.sell{background:color-mix(in srgb,var(--amber) 18%,transparent);color:color-mix(in srgb,var(--amber) 80%,var(--ink))}
 .ev{padding:.7rem 0;border-bottom:1px solid var(--line)}.ev:last-child{border-bottom:none}.e1{display:flex;gap:.6rem;align-items:baseline}.e1 b{font-weight:600;min-width:0;overflow-wrap:anywhere}.amt{margin-left:auto;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.amt em{font-style:normal;display:block;font-size:.8rem}.ev .muted{margin-top:.25rem}.ev .why{margin-top:.3rem;font-size:.88rem;line-height:1.5;color:var(--tiptext)}
@@ -27,6 +30,7 @@
 @media(min-width:861px){#mnav{display:none}}
 @media(max-width:860px){.fields label{flex:1 1 calc(50% - .5rem);min-width:0}.fields input,.fields select{width:100%}
  .box .tt,.tt tbody{display:block;overflow:visible}.tt .th{display:none}.tt tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem .8rem;padding:.9rem 0;border-bottom:1px solid var(--line)}.tt tr:last-child{border-bottom:none}.tt td{padding:0;border:none;text-align:left;font-size:.88rem;white-space:normal}.box .tt td:first-child{position:static;background:none;grid-column:1/-1}.tt td[data-l]:before{content:attr(data-l);display:block;font-size:.72rem;color:var(--muted)}
+ .fr{grid-template-columns:1fr;gap:.8rem}.fa{font-size:1.02rem}
  .cols{columns:1}.sw label{flex:1 1 9rem}.sw button{flex:1 1 7rem}#mnav button span{overflow:hidden;text-overflow:ellipsis;max-width:100%}}
 </style>
 </head>
@@ -54,11 +58,10 @@
   <div class="hd"><div><h1 class="hello">Agenterne lige nu</h1><p class="sub" id="status">Henter data…</p></div><div id="perBar"></div></div>
   <div id="health"></div>
   <div class="cards" id="kpis"></div>
+  <div class="box"><h2>Købt og på vej</h2><div id="flow"></div></div>
   <div class="box"><h2>Stillingen</h2><div id="perNote"></div><div id="board"></div><p class="muted">Falske penge på rigtige kurser. Den lodrette streg er verdensindekset. Tryk på en agent for at se dens handler.</p></div>
   <div class="grid2" id="aiNow"></div>
   <div class="box" id="chBox"><h2 id="chTitle">Udvikling</h2><div class="chartbox" style="height:320px"><canvas id="chPaper"></canvas></div></div>
-  <div class="grid2"><div class="box"><h2>Bestilt til næste handelsdag</h2><div id="oNext"></div></div>
-  <div class="box"><h2>Seneste handler</h2><div id="oLast"></div></div></div>
   <div class="box"><h2>Det ejer flest agenter</h2><div class="cols" id="oOwn"></div></div>
   <details class="box fold"><summary><h2>Sådan skal tallene læses</h2></summary><p class="muted" id="pNote"></p></details>
 </div>
@@ -77,9 +80,9 @@
     <label>Handel <select id="tSide"><option value="">Køb og salg</option><option value="buy">Kun køb</option><option value="sell">Kun salg</option></select></label>
     <label>Periode <select id="tPer"><option value="live">Siden live-start</option><option value="all">Også afprøvningen før</option></select></label></div>
   <div class="cards" id="tKpis"></div>
+  <div class="box"><h2>På vej</h2><div id="tNext"></div></div>
   <div class="box"><h2>Gennemførte handler</h2><div id="tList"></div></div>
   <div class="box"><h2>Åbne positioner</h2><div id="tOpen"></div></div>
-  <div class="box"><h2>Bestilt til næste handelsdag</h2><div id="tNext"></div></div>
   <p class="muted">Alle kurser er lukkekurser omregnet til kroner, også for udenlandske aktier. Købskursen er gennemsnittet, hvis agenten har købt ad flere gange. Agenterne kan købe dele af en aktie. Resultat og gevinst er efter omkostninger.</p>
 </div>
 

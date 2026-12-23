@@ -3,6 +3,7 @@ Aktie command center – aktier.bronimo.dk (GitHub Pages, ingen build)
 
 - `calc.js`: alle beregninger, uden DOM og netværk. `app.js`: visning og data. `store.js`: lokal kopi af data.
 - `agenter.html` + `agenter.js`: egen side til papirhandel og agenter. `paper.js`: agenternes regler og regnskab. `orders.js`: grænser for rigtige ordrer.
+- Lukkekursen for dagen før er ofte tom hos Yahoo om morgenen. `aktie-paper-cron/bars.js` udfylder den fra seneste kurs, og en ny dag tæller først, når mindst halvdelen af aktielisten har kurser (`ready`/`paperReady`).
 - Agentsidens faner: Overblik (`#paper`), én side pr. agent (`#agent/<navn>`), Handler (`#trades`), Råd (`#advice`) og Indstillinger (`#rules`). Perioden «Siden live-start» er den ærlige måling; «Afprøvning, et år» er regnet bagud.
 - Papirhandelens aktier ligger i tabellen `aktie_paper_universe` (kurser og udbytter i DKK, skrevet forfra hver nat af `aktie-paper-cron`, verify_jwt=false).
   Kolonnen `regnskab` er næste regnskabsdato fra Yahoo.

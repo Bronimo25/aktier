@@ -4,7 +4,7 @@
 const PAPER_BENCH='IE00B4L5Y983';
 const PAPER_DEFAULTS={capital:100000,start:null,live:null,fee:0.1,minFee:29,fx:0.25,spread:0.1,maxPct:10,maxHoldings:10};
 // Hæv tallet, når en regel ændres. Så gemmes de nye handler for sig, og de gamle står urørt i aktie_paper_log.
-const PAPER_VERSION=1;
+const PAPER_VERSION=2;
 const PAPER_AGENTS={
   moenster:{name:'Kursmønster-agent',text:'Køber enkeltaktier efter hammer, bullish engulfing eller morning star, når RSI har været under 45, og kursen er over 200-dages gennemsnit. Sælger ved bearish engulfing eller evening star, +12 %, −8 % eller efter 30 handelsdage.'},
   trend:{name:'Trend-agent',text:'Køber papirer, der ligger over deres 200-dages gennemsnit, og sælger, når de falder under det. En margin på 1 % holder antallet af handler nede.'},
@@ -128,8 +128,8 @@ function paperRun(key,M,cfgIn){
   let live=null;if(cfg.live){const b=equity.filter(e=>e.d<cfg.live).pop();if(equity[equity.length-1].d>=cfg.live)live=end/(b?b.v:cfg.capital)-1}
   // Kun de ventende ordrer, der er plads og penge til ved de seneste kurser. Resten bliver sprunget over ved handlen.
   let c1=cash,n1=Object.keys(pos).length;const todo=[...pend].sort((a,b)=>(a.side==='sell'?0:1)-(b.side==='sell'?0:1)||(b.rank||0)-(a.rank||0)).filter(o=>{const q=pos[o.isin],cur=S[o.isin].cur;
-    if(o.side==='sell'){if(!q)return false;const all=q.qty*last[o.isin],v=o.value?Math.min(all,o.value):all;c1+=v-paperFee(v,cur,cfg);if(v>=all-1e-6)n1--;return true}
-    if(!q&&!free&&n1>=cfg.maxHoldings)return false;const v=Math.min(o.value||end*cfg.maxPct/100,paperMax(c1,cur,cfg));if(v<Math.min(500,(o.value||500)*.5))return false;c1-=v+paperFee(v,cur,cfg);if(!q)n1++;return true});
+    if(o.side==='sell'){if(!q)return false;const all=q.qty*last[o.isin],v=o.value?Math.min(all,o.value):all;c1+=v-paperFee(v,cur,cfg);if(v>=all-1e-6)n1--;o.est=v;return true}
+    if(!q&&!free&&n1>=cfg.maxHoldings)return false;const v=Math.min(o.value||end*cfg.maxPct/100,paperMax(c1,cur,cfg));if(v<Math.min(500,(o.value||500)*.5))return false;c1-=v+paperFee(v,cur,cfg);if(!q)n1++;o.est=v;return true});
   const closed=trades.filter(t=>t.side==='sell'),divSum=divs.reduce((s,x)=>s+x.value,0);
   return{ok:true,cfg,start,brake:brk,equity,trades,divs,cash,pending:todo,positions:Object.entries(pos).map(([isin,q])=>({isin,value:q.qty*last[isin],gain:q.qty*last[isin]-q.cost,since:q.since})).sort((a,b)=>b.value-a.value),
     stats:{divs:divSum,end,ret:end/cfg.capital-1,live,maxDD:dd,trades:trades.length,winRate:closed.length?closed.filter(t=>t.pnl>0).length/closed.length:null,fees}}}
@@ -144,10 +144,13 @@ function paperPrices(trades,priceAt){
     const buyPx=p.avg||null;p.qty-=qty;if(p.qty<1e-6)delete pos[id];return{...t,qty,px,buyPx,sellPx:px}});
   return{trades:out,pos}}
 
+/* Seneste dag, hvor mindst halvdelen af aktielisten har kurser fra den dag eller senere. Nyere dage venter, så en halv nat ikke giver forkerte handler. */
+function paperReady(list,before){const L=list.map(u=>(u.bars||[]).map(b=>b[0]).filter(d=>d<before).pop()).filter(Boolean).sort().reverse();return L[Math.ceil(L.length/2)-1]||''}
+
 /* Rækker til aktie_paper_log: én pr. agent og dag fra live-start til og med den seneste dag, aktielisten har færdige kurser for.
    Senere dage kan mangle kurser og må ikke gemmes, for rækkerne kan ikke rettes. */
 function paperLog(R,list,before){
-  const upTo=list.map(u=>(u.bars||[]).map(b=>b[0]).filter(d=>d<before).pop()||'').sort().pop()||'',out=[];
+  const upTo=paperReady(list,before),out=[];
   for(const agent in R){const r=R[agent];if(!r.ok||!r.cfg.live)continue;const at=(L,d)=>L.filter(t=>t.d===d).map(({d,...t})=>t);
     for(const e of r.equity)if(e.d>=r.cfg.live&&e.d<=upTo)out.push({live:r.cfg.live,version:PAPER_VERSION,agent,d:e.d,equity:Math.round(e.v*100)/100,handler:at(r.trades,e.d),udbytte:at(r.divs,e.d),regler:r.cfg})}
   return out}
