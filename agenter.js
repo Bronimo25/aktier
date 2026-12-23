@@ -61,6 +61,7 @@ async function boot(){
 const AI={ai:{name:'AI-agent',text:'Læser kurser, nyheder og regnskaber hver handelsdag og beslutter selv. Falske penge, højst 10 % i hver aktie og højst 5 ordrer om dagen.'},
   kritiker:{name:'AI med kritiker',text:'Som AI-agenten, men før den handler, finder en anden AI de bedste grunde til at lade være. Først derefter beslutter den. Samme grænser og falske penge.'}},AG={...PAPER_AGENTS,...AI};
 const AI_MODELS={'claude-haiku-5-5':'Haiku: billigst og hurtigst','claude-sonnet-5-6':'Sonnet: mellem','claude-opus-5-6':'Opus: stærkest og dyrest'},aiModel=m=>(AI_MODELS[m]||'').split(':')[0];
+const addDays=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*864e5).toISOString().slice(0,10);
 const today=()=>isoDay(new Date());
 const freshPaper=()=>{const d=new Date();d.setFullYear(d.getFullYear()-1);return{start:isoDay(d),live:today()}};
 const PF={pCap:'capital',pStart:'start',pMax:'maxPct',pHold:'maxHoldings',pFee:'fee',pMinFee:'minFee',pFx:'fx',pSpread:'spread'};
@@ -69,12 +70,12 @@ $('pReset').onclick=()=>{PS.paper=freshPaper();results=null;saveState('paper');r
 const dk=d=>d?new Date(d+'T12:00:00').toLocaleDateString('da-DK',{day:'numeric',month:'short',year:'numeric'}):'–';
 function runAll(){
   const U=paperUniverse(Object.values(secs),hist,ohlc,universe);names=U.names;
-  const M=paperMarket(U.hist,U.ohlc,U.kinds,today(),U.symbols,U.divs),R={};for(const k in PAPER_AGENTS)R[k]=paperRun(k,M,PS.paper);
+  const upTo=paperReady(universe,today()),M=paperMarket(U.hist,U.ohlc,U.kinds,upTo?addDays(upTo,1):today(),U.symbols,U.divs),R={};for(const k in PAPER_AGENTS)R[k]=paperRun(k,M,PS.paper);
   for(const k in ais)if(ais[k].state)R[k]=aiResult(ais[k],PS.paper);
   const ref=Object.values(R).find(r=>r.ok),b=M.S[BENCH];let bench=[],bRet=null,bLive=null;
   if(ref&&b){let k=-1,b0=null,bl=null;bench=ref.equity.map(e=>{while(k+1<b.d.length&&b.d[k+1]<=e.d)k++;if(k<0)return null;if(b0==null)b0=b.p[k];if(ref.cfg.live&&e.d<ref.cfg.live)bl=b.p[k];return ref.cfg.capital*b.p[k]/b0});
     const p=b.p[k];if(b0){bRet=p/b0-1;if(ref.cfg.live&&ref.equity[ref.equity.length-1].d>=ref.cfg.live)bLive=p/(bl||b0)-1}}
-  results={M,R,ref,bench,bRet,bLive};saveLog(R)}
+  results={upTo:ref&&ref.equity[ref.equity.length-1].d,M,R,ref,bench,bRet,bLive};saveLog(R)}
 /* Regelagenternes handler gemmes fast. Dage, der allerede er gemt, bliver ikke ændret. */
 async function saveLog(R){try{const rows=paperLog(R,universe,today());if(!rows.length)return;const{data,error}=await sb.from('aktie_paper_log').select('agent,d').eq('live',rows[0].live).eq('version',PAPER_VERSION).order('d',{ascending:false}).limit(1000);if(error)throw error;
   const have=new Set(data.map(r=>r.agent+r.d)),add=rows.filter(r=>!have.has(r.agent+r.d));for(let i=0;i<add.length;i+=500){const{error:e}=await sb.from('aktie_paper_log').upsert(add.slice(i,i+500),{onConflict:'live,version,agent,d',ignoreDuplicates:true});if(e)throw e}}catch(e){console.warn('gem handler',e)}}
@@ -100,12 +101,38 @@ function holds(k){const r=results.R[k],f=r.scale||1,s=AI[k]?ais[k].state:null,{p
 const stk=n=>n==null?'–':fmt(n,n<10?2:n%1<.05?0:1),kurs=n=>n==null?'–':fmt(n,2);
 function chips(k){const a=ais[k],r=results.R[k],b=a?a.state.brake:r.brake;return(a?a.aktiv?a.venter?'<span class="chip">analyserer nu</span>':'':'<span class="chip mut">pause</span>':'')+(b?'<span class="chip neg">nødbremse</span>':'')}
 /* AI-agenterne kører kl. 6 UTC tirsdag til lørdag */
-function nextRun(){const n=new Date(),x=new Date(n);x.setUTCHours(6,0,0,0);while(x<=n||[0,1].includes(x.getUTCDay()))x.setUTCDate(x.getUTCDate()+1);const same=isoDay(x)===isoDay(n);return(same?'i dag':x.toLocaleDateString('da-DK',{weekday:'long'}))+' kl. '+x.toLocaleTimeString('da-DK',{hour:'2-digit',minute:'2-digit'})}
+function nextRun(){const n=new Date(),x=new Date(n);x.setUTCHours(6,0,0,0);while(x<=n||[0,1].includes(x.getUTCDay()))x.setUTCDate(x.getUTCDate()+1);const d=isoDay(x);return(d===isoDay(n)?'i dag':d===addDays(isoDay(n),1)?'i morgen':x.toLocaleDateString('da-DK',{weekday:'long'}))+' kl. '+x.toLocaleTimeString('da-DK',{hour:'2-digit',minute:'2-digit'})}
 const card=(l,v,k='',s='')=>`<div class="card"><div class="l">${l}</div><div class="v ${k}">${v}</div>${s?`<div class="muted">${s}</div>`:''}</div>`;
 const links=o=>(o.src||[]).filter(u=>/^https?:\/\//.test(u)).map(u=>{let h=u;try{h=new URL(u).hostname.replace('www.','')}catch{}return`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(h)}</a>`}).join(' · ');
 const spend=L=>{const m=today().slice(0,7);return L.flatMap(a=>a.log).filter(l=>l.d.startsWith(m)).reduce((s,l)=>s+(+l.usd||0),0)};
 const perSwitch=()=>`<div class="seg" role="group" aria-label="Periode"><button type="button" data-per="live" aria-pressed="${per==='live'}">Siden live-start</button><button type="button" data-per="all" aria-pressed="${per==='all'}">Afprøvning, et år</button></div>`;
 const perNote=()=>per==='all'?`<p class="note">Afprøvning på gamle kurser. Tallene ser for gode ud, fordi vi i dag ved, hvilke selskaber der er blevet store.</p>`:'';
+
+/* ---------- Købt og på vej ----------
+   Kurserne kommer om morgenen dagen efter. Ordrer handles til lukkekursen på den første handelsdag efter den seneste kursdag. */
+const dayName=d=>new Date(d+'T12:00:00').toLocaleDateString('da-DK',{weekday:'short',day:'numeric',month:'short'});
+const clock=(d,h,m)=>new Date(`${d}T${h}:${m}:00Z`).toLocaleTimeString('da-DK',{hour:'2-digit',minute:'2-digit'});
+function flowDates(){let trade=addDays(results.upTo,1);while([0,6].includes(new Date(trade+'T12:00:00Z').getUTCDay()))trade=addDays(trade,1);
+  const show=addDays(trade,1),t=today(),rel=d=>d===t?'i dag':d===addDays(t,1)?'i morgen':dayName(d);
+  // Er morgenen passeret, uden at kurserne kom, loves der ikke et tidspunkt
+  return{trade,when:rel(trade),show:show<t||(show===t&&new Date().toISOString().slice(11,16)>'06:00')?'når kurserne er hentet':`${rel(show)} kl. ${clock(show,'05','30')}`,done:trade<=t}}
+/* Bestilte handler for én agent med omtrentligt beløb */
+function onWay(k){const r=results.R[k];if(!AI[k])return r.pending.map(o=>({...o,k}));
+  const s=ais[k].state,f=r.scale||1,E=(s.cash+Object.values(s.pos||{}).reduce((t,p)=>t+p.qty*p.mark,0))*f;
+  return(s.pend||[]).map(o=>{const p=(s.pos||{})[o.symbol],buy=o.side==='koeb';return{...o,k,isin:o.symbol,side:buy?'buy':'sell',est:buy?E*o.andel/100:p?p.qty*p.mark*f*o.andel/100:null}})}
+function decides(k){const a=ais[k],F=flowDates();return a?a.aktiv?a.venter?'Analyserer lige nu':`Beslutter ${nextRun()}`:'På pause: beslutter ikke noget nyt':`Beslutter ${F.show==='når kurserne er hentet'?F.show:'igen '+F.show}`}
+function flowHtml(){
+  const F=flowDates(),live=paperCfg(PS.paper).live,line=(o,v)=>`<li>${sidePill(o.side)}<span class="fn">${esc(nam(o.isin))}</span><span class="fv">${v}</span></li>`;
+  const list=(L,v,k)=>`<ul class="fl">${L.slice(0,10).map(o=>line(o,v(o))).join('')}</ul>${L.length>10?`<a class="more" href="#agent/${k}">+${L.length-10} mere</a>`:''}`;
+  const rows=okAgents().map(k=>{const T=priced(k).trades.filter(t=>t.d>=live),d=T.length?T[T.length-1].d:null,last=T.filter(t=>t.d===d),N=onWay(k);
+    return{k,d,n:N.length,h:`<div class="fr"><div class="fa">${go(k)}${chips(k)}</div>
+      <div class="fc"><h4>Senest handlet${d?` <span>${dayName(d)}</span>`:''}</h4>${last.length?list(last,o=>kr(o.value)+(o.pnl==null?'':` <em class="${cls(o.pnl)}">${o.pnl>0?'+':''}${kr(o.pnl)}</em>`),k):`<p class="muted">Ingen handler siden ${short(live)}</p>`}</div>
+      <div class="fc"><h4>På vej <span>lukkekurs ${F.when}</span></h4>${N.length?list(N,o=>o.est?'ca. '+kr(o.est):'',k):'<p class="muted">Intet bestilt</p>'}</div>
+      <div class="fc nx"><h4>Derefter</h4><p>${decides(k)}</p></div></div>`}});
+  // Flest på vej øverst. Agenter uden noget at vise samles i én linje.
+  rows.sort((a,b)=>b.n-a.n);const show=rows.filter(r=>r.n||r.d),idle=rows.filter(r=>!r.n&&!r.d);
+  const n=rows.reduce((s,r)=>s+r.n,0);
+  return`<p class="note">${n?F.done?`<b>${n} handler ${F.when==='i dag'?'sker til dagens lukkekurs':'afventer kurser fra '+dayName(F.trade)}.</b> Du kan se dem som købt eller solgt ${F.show}.`:`<b>${n} handler er bestilt til lukkekursen ${F.when}.</b> Du kan se dem som købt eller solgt ${F.show}.`:'<b>Ingen handler er bestilt.</b>'} Hvad der købes derefter, er ikke besluttet endnu.</p>${show.map(r=>r.h).join('')}${idle.length?`<div class="fi"><b>Intet købt, solgt eller bestilt siden ${short(live)}</b><ul>${idle.map(r=>`<li>${go(r.k)} <span class="muted">${decides(r.k)}</span></li>`).join('')}</ul></div>`:''}<p class="muted">Beløb på vej er et skøn. Er en børs lukket den dag, handles der på dens næste åbne dag.</p>`}
 
 /* ---------- Overblik ---------- */
 function renderPaper(){
@@ -117,7 +144,7 @@ function renderPaper(){
   $('kpis').innerHTML=(best?card('Fører lige nu',sg(best.ret),cls(r3(best.ret)),esc(AG[best.k].name)):card('Fører lige nu','–','','Venter på den første handelsdag'))
     +card('Verdensindeks',sg(I),cls(r3(I)),'IWDA uden omkostninger')
     +card('Slår indekset',I==null||!D.length?'–':`${D.filter(x=>x.ret>I).length} af ${D.length}`,'','agenter, efter omkostninger')
-    +card('Bestilt',next.length,'',next.length===1?'handel på vej':'handler på vej');
+    +card('På vej',next.length,'','bestilt, ikke handlet endnu');
   $('perBar').innerHTML=perSwitch();
   $('perNote').innerHTML=per==='all'?perNote():days<60?`<p class="note">Målingen har kørt ${days} handelsdag${days===1?'':'e'} siden ${dk(live)}. Det er for tidligt at kåre en vinder.</p>`:'';
   // Stillingen: søjle fra nul, og en streg der, hvor indekset ligger
@@ -128,12 +155,7 @@ function renderPaper(){
   $('board').innerHTML=D.map(row).join('')+wait+(I==null?'':`<div class="lr idx"><span class="rk"></span><span class="nm">Verdensindeks (IWDA)</span><span class="bar">${mark}</span>${spark(ix.P,I)||'<span class="spark"></span>'}<span class="rt"><b>${sg(I)}</b></span></div>`);
   drawChart('chPaper','chBox',best?best.k:null);$('chTitle').textContent=best?AG[best.k].name+' fører. Sådan er det gået':'Udvikling';
   $('aiNow').innerHTML=A.filter(a=>R[a.agent]).map(aiCard).join('');$('aiNow').style.display=A.length?'':'none';
-  // Bestilte handler samlet pr. aktie, så man ser, hvor flere er enige
-  const G=new Map;for(const o of next){const id=o.isin+o.side;(G.get(id)||G.set(id,{...o,ks:[]}).get(id)).ks.push(o.k)}
-  const N=[...G.values()].sort((a,b)=>b.ks.length-a.ks.length);
-  $('oNext').innerHTML=N.slice(0,7).map(o=>`<div class="ev"><div class="e1">${sidePill(o.side)}<b>${esc(nam(o.isin))}</b></div><div class="muted">${o.ks.map(go).join(', ')}</div></div>`).join('')+(N.length>7?`<a class="more" href="#trades">Se alle ${N.length}</a>`:'')||'<p class="muted">Ingen har bestilt noget lige nu.</p>';
-  const T=allTrades().out.filter(t=>per==='all'||t.d>=live);
-  $('oLast').innerHTML=T.slice(0,7).map(t=>trade(t,true)).join('')+(T.length>7?`<a class="more" href="#trades">Se alle ${T.length}</a>`:'')||'<p class="muted">Ingen handler siden live-start endnu.</p>';
+  $('flow').innerHTML=flowHtml();
   const own=new Map;for(const k of okAgents())for(const h of holds(k).L){if(h.isin===BENCH)continue;const o=own.get(h.isin)||own.set(h.isin,{isin:h.isin,v:0,g:0,ks:[]}).get(h.isin);o.v+=h.value;o.g+=h.gain;o.ks.push(k)}
   const O=[...own.values()].sort((a,b)=>b.ks.length-a.ks.length||b.v-a.v).slice(0,8),mx=Math.max(1,...O.map(o=>o.ks.length));
   $('oOwn').innerHTML=O.map(o=>`<div class="hr"><div class="h1"><b>${esc(nam(o.isin))}</b><span>${o.ks.length} agent${o.ks.length===1?'':'er'}</span></div><div class="wb"><i style="width:${o.ks.length/mx*100}%"></i></div><div class="muted">${o.ks.map(go).join(', ')}</div></div>`).join('')||'<p class="muted">Ingen ejer aktier endnu.</p>';
@@ -183,9 +205,9 @@ function renderAgent(){
   $('agBox').style.display=v.P.length>1?'':'none';drawChart('chAgent','agChBox',k);$('agNote').innerHTML=perNote();per=keep;
   $('agKpis').innerHTML=card('Værdi nu',kr(tot),'',`${kr(v.P[0].v)} ved ${ai||per==='all'?'start':'live-start'}`)+card('Afkast',sg(v.ret),cls(r3(v.ret)),I==null||v.ret==null?'Venter på den første handelsdag':pp(v.ret-I)+' mod indeks')
     +card('Største fald',pct(v.dd),'','fra top til bund')+card('Handler',v.T.length,'',v.sold?`${v.won} af ${v.sold} salg med gevinst`:`${kr(v.fees)} i omkostninger`);
-  const f=r.scale||1,next=ai?(ai.state.pend||[]).map(o=>({...o,isin:o.symbol,size:`${fmt(o.andel,o.andel%1?1:0)} % af ${o.side==='koeb'?'porteføljen':'positionen'}`})):r.pending,B=ai?ai.state.brake:r.brake;
+  const f=r.scale||1,next=onWay(k),F=flowDates(),B=ai?ai.state.brake:r.brake;
   let h=(B?brakeTip(B):'')+(ai?`<div class="box">${switchRow(ai)}</div>`:'');
-  h+=`<div class="grid2"><div class="box"><h2>Bestilt til næste handelsdag</h2>${next.map(o=>`<div class="ev"><div class="e1">${sidePill(o.side)}<b>${esc(nam(o.isin))}</b>${o.size?`<span class="amt muted">${o.size}</span>`:''}</div><div class="why">${esc(o.reason)}</div>${links(o)?`<div class="muted">Kilder: ${links(o)}</div>`:''}</div>`).join('')||'<p class="muted">Intet bestilt lige nu.</p>'}</div>`;
+  h+=`<div class="grid2"><div class="box"><h2>På vej</h2><p class="muted">${next.length?`Handles til lukkekursen ${F.when} og vises her ${F.show}. `:''}${decides(k)}.</p>${next.map(o=>`<div class="ev"><div class="e1">${sidePill(o.side)}<b>${esc(nam(o.isin))}</b>${o.est?`<span class="amt muted">ca. ${kr(o.est)}</span>`:''}</div><div class="why">${esc(o.reason)}</div>${links(o)?`<div class="muted">Kilder: ${links(o)}</div>`:''}</div>`).join('')||'<p class="muted">Intet bestilt lige nu.</p>'}</div>`;
   const w=x=>tot?x/tot*100:0,hr=(n,val,g,s,x)=>`<div class="hr"><div class="h1"><b>${n}</b><span>${kr(val)}</span></div><div class="wb"><i style="width:${w(val)}%"></i></div><div class="h1 muted"><span>${fmt(w(val),1)} %${s?' · købt '+short(s):''}</span>${g==null?'':`<span class="${cls(g)}">${g>0?'+':''}${kr(g)}</span>`}</div>${x&&x.qty?`<div class="muted">${stk(x.qty)} stk. · købskurs ${kurs(x.buyPx)} · kurs nu ${kurs(x.now)}</div>`:''}</div>`;
   h+=`<div class="box"><h2>Beholdning</h2>${H.L.map(x=>hr(esc(nam(x.isin)),x.value,x.gain,x.since,x)).join('')}${hr('Kontanter',H.cash)}<p class="muted">Modtaget udbytte: ${kr(r.stats.divs)}</p>${soonText(H.L.map(x=>x.isin))}</div></div>`;
   if(ai)h+=diary(k,ai,f);
@@ -203,17 +225,17 @@ function diary(k,ai,f){
 
 /* ---------- Alle agenters handler samlet ---------- */
 function allTrades(){
-  if(!results)runAll();const out=[],next=[],R=results.R,side=s=>s==='koeb'?'buy':'sell';
-  for(const k in PAPER_AGENTS)if(R[k].ok){out.push(...priced(k).trades);R[k].pending.forEach(o=>next.push({...o,k}))}
+  if(!results)runAll();const out=[],next=[],R=results.R;
+  for(const k in PAPER_AGENTS)if(R[k].ok){out.push(...priced(k).trades);next.push(...onWay(k))}
   for(const k in ais)if(R[k]){out.push(...priced(k).trades);
-    (ais[k].state.pend||[]).forEach(o=>next.push({k,isin:o.symbol,side:side(o.side),reason:o.reason}))}
+    next.push(...onWay(k))}
   return{out:out.sort((a,b)=>a.d<b.d?1:a.d>b.d?-1:0),next}}
 function renderTrades(){
   const{out,next}=allTrades(),live=paperCfg(PS.paper).live,sel=$('tAgent'),was=sel.value,all=$('tPer').value==='all';
   sel.innerHTML='<option value="">Alle</option>'+Object.keys(AG).filter(k=>PAPER_AGENTS[k]||results.R[k]).map(k=>`<option value="${k}">${esc(AG[k].name)}</option>`).join('');sel.value=was;
   const mine=x=>!sel.value||x.k===sel.value,q=x=>!$('tSide').value||x.side===$('tSide').value,base=out.filter(t=>(all||t.d>=live)&&mine(t)),L=base.filter(q),N=next.filter(x=>mine(x)&&q(x)),done=base.filter(t=>t.pnl!=null),sum=done.reduce((s,t)=>s+t.pnl,0);
-  $('tKpis').innerHTML=card('Handler',base.length,'',all?'inkl. afprøvningen':'siden '+short(live))+card('Bestilt',next.filter(mine).length,'','til næste handelsdag')+card('Resultat af salg',done.length?kr(sum):'–',cls(done.length?sum:0),done.length?`${done.filter(t=>t.pnl>0).length} af ${done.length} med gevinst`:'Ingen salg endnu')+card('Omkostninger',kr(base.reduce((s,t)=>s+t.fee,0)),'','kurtage, valuta og spread');
-  $('tNext').innerHTML=N.map(o=>`<div class="ev"><div class="e1">${sidePill(o.side)}<b>${esc(nam(o.isin))}</b></div><div class="muted">${go(o.k)}</div><div class="why">${esc(o.reason)}</div></div>`).join('')||'<p class="muted">Intet bestilt lige nu.</p>';
+  $('tKpis').innerHTML=card('Handler',base.length,'',all?'inkl. afprøvningen':'siden '+short(live))+card('På vej',next.filter(mine).length,'','bestilt, ikke handlet endnu')+card('Resultat af salg',done.length?kr(sum):'–',cls(done.length?sum:0),done.length?`${done.filter(t=>t.pnl>0).length} af ${done.length} med gevinst`:'Ingen salg endnu')+card('Omkostninger',kr(base.reduce((s,t)=>s+t.fee,0)),'','kurtage, valuta og spread');
+  const F=flowDates();$('tNext').innerHTML=(N.length?`<p class="muted">Handles til lukkekursen ${F.when} og flytter ned i listen herunder ${F.show}.</p>`:'')+N.map(o=>`<div class="ev"><div class="e1">${sidePill(o.side)}<b>${esc(nam(o.isin))}</b>${o.est?`<span class="amt muted">ca. ${kr(o.est)}</span>`:''}</div><div class="muted">${go(o.k)}</div><div class="why">${esc(o.reason)}</div></div>`).join('')||'<p class="muted">Intet bestilt lige nu.</p>';
   const H=okAgents().filter(k=>mine({k})).flatMap(k=>holds(k).L).sort((a,b)=>b.value-a.value),pc=(a,b)=>a&&b?a/b-1:null,td=(l,v,c='')=>`<td class="n ${c}" data-l="${l}">${v}</td>`;
   const res=(v,p)=>v==null?'':`${v>0?'+':''}${kr(v)}${p==null?'':`<small>${sg(p)} i kurs</small>`}`;
   const opn=(L,n)=>L.map(h=>`<tr><td class="hd1"><b>${esc(nam(h.isin))}</b><small>${go(h.k)} · siden ${short(h.since)}</small></td>${td('Antal',stk(h.qty))}${td('Købskurs',kurs(h.buyPx))}${td('Kurs nu',kurs(h.now))}${td('Værdi',kr(h.value))}${td('Gevinst',res(h.gain,pc(h.now,h.buyPx)),cls(h.gain))}</tr>`).join('');

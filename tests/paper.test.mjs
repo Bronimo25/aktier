@@ -133,7 +133,7 @@ test('gemte rækker: kun fra live-start og kun dage med færdige kurser', () => 
   const list = [{ bars: [[day(309)], [day(310)]] }, { bars: [[day(308)]] }], L = plain(f('paperLog')({ dip: r, x: { ok: false, cfg: {} } }, list, day(400)));
   assert.equal(L[0].d, live); assert.equal(L.at(-1).d, day(310)); assert.equal(L.length, 10);
   const buy = L.flatMap((x) => x.handler).find((t) => t.side === 'buy'); assert.ok(buy && buy.reason && !('d' in buy));
-  assert.equal(L[0].version, 1); assert.equal(L[0].regler.live, live);
+  assert.equal(L[0].version, 2); assert.equal(L[0].regler.live, live);
   assert.equal(plain(f('paperLog')({ dip: r }, list, day(310))).at(-1).d, day(309));
 });
 

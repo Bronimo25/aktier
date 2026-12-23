@@ -1,4 +1,5 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2';
+import { parse } from './bars.js';
 
 // Kurser og udbytter til papirhandel: tre års daglige kurser i DKK pr. aktie på listen aktie_paper_universe. Rører ikke den rigtige portefølje.
 const UA = { 'User-Agent': 'Mozilla/5.0 (compatible; aktier/1.0)' };
@@ -8,12 +9,7 @@ type Bar = { d: string; o: number | null; h: number | null; l: number | null; c:
 async function daily(symbol: string): Promise<{ currency: string; bars: Bar[]; divs: { d: string; v: number }[] }> {
   const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=3y&interval=1d&events=div`, { headers: UA });
   if (!r.ok) throw new Error('HTTP ' + r.status);
-  const x = (await r.json())?.chart?.result?.[0], q = x?.indicators?.quote?.[0];
-  if (!q || !x.timestamp) throw new Error('ingen kurser');
-  const day = (t: number) => new Date((t + (x.meta.gmtoffset || 0)) * 1000).toISOString().slice(0, 10);
-  const bars = (x.timestamp as number[]).map((t, i) => ({ d: day(t), o: q.open?.[i] ?? null, h: q.high?.[i] ?? null, l: q.low?.[i] ?? null, c: q.close?.[i] })).filter((b) => b.c != null);
-  const divs = Object.values(x.events?.dividends || {}).map((e: any) => ({ d: day(e.date), v: +e.amount })).filter((e) => e.v > 0).sort((a, b) => (a.d < b.d ? -1 : 1));
-  return { currency: x.meta.currency, bars, divs };
+  return parse((await r.json())?.chart?.result?.[0]) as any;
 }
 // Næste regnskab pr. aktie. Yahoo kræver en cookie og en kode til dette opslag; begge gives til enhver besøgende.
 async function earnings(symbols: string[]): Promise<Record<string, { d: string; est: boolean }>> {

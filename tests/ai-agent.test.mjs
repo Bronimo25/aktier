@@ -86,3 +86,12 @@ test('nødbremse og størrelse efter udsving', () => {
   const c = market(rows((i) => (i < 295 ? 100 : 40)), day(300)), h = { ...fresh(day(293)), cash: 90000, pos: { 'A.CO': { qty: 100, cost: 10000, since: day(200), mark: 100, md: day(293) } } };
   assert.ok(advance(h, c).state.brake);
 });
+
+test('en dag, hvor kun få aktier har fået kurser, venter til resten er der', () => {
+  const R = Array.from({ length: 5 }, (_, i) => ({ symbol: 'S' + i, name: 'S', region: 'USA', bars: bars(() => 10).filter((b) => i === 0 || b[0] < day(299)) }));
+  const m = market(R, day(300)), s = fresh(day(297)), w = { ...s, pend: accept(s, m.M, [want({ symbol: 'S1' })], day(299)).pend };
+  assert.equal(m.days.at(-1), day(298));
+  const r = advance(w, m); assert.equal(r.state.last, day(298)); assert.equal(r.state.pend.length, 1);
+  const full = advance(r.state, market(R.map((x) => ({ ...x, bars: bars(() => 10) })), day(300)));
+  assert.equal(full.rows.at(-1).trades[0].d, day(299)); // handlet på den rigtige dag
+});

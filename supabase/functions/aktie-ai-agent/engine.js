@@ -17,6 +17,9 @@ export function brake(eq, old) {
   return old && old.left > 1 ? { ...old, left: old.left - 1 } : null;
 }
 
+/* Seneste dag, hvor mindst halvdelen af aktierne har kurser fra den dag eller senere. Nyere dage venter, ellers ville handler i de andre aktier blive sprunget over. Samme regel som i paper.js. */
+export const ready = (last) => [...last].sort().reverse()[Math.ceil(last.length / 2) - 1] || '';
+
 /* rows: [{symbol, name, region, bars:[[dato,å,h,l,luk]], divs:[[dato,kr. pr. aktie]]}]. before: dagens ufærdige kurs er ikke med. */
 export function market(rows, before) {
   const M = {}, days = new Set();
@@ -26,7 +29,8 @@ export function market(rows, before) {
     M[r.symbol] = { name: r.name, region: r.region, d: b.map((x) => x[0]), p: b.map((x) => x[4]), at: Object.fromEntries(b.map((x) => [x[0], x[4]])), div: (r.divs || []).filter((x) => x[0] < before), er: r.regnskab?.d >= before ? r.regnskab : null };
     M[r.symbol].vol = vola(M[r.symbol].p); M[r.symbol].cap = cap(M[r.symbol].vol);
   }
-  return { M, days: [...days].sort() };
+  const to = ready(Object.values(M).map((x) => x.d.at(-1)));
+  return { M, days: [...days].filter((d) => d <= to).sort() };
 }
 export const fresh = (d) => ({ cash: LIM.capital, pos: {}, pend: [], closed: [], start: d, last: d, notes: '' });
 export const equity = (s) => s.cash + Object.values(s.pos).reduce((t, p) => t + p.qty * p.mark, 0);
