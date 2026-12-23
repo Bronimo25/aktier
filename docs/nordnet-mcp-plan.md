@@ -50,7 +50,7 @@ Udbytte lægges til hos alle agenter før skat den dag, aktien handles uden ret 
 - `paper.js` afspiller hele forløbet fra startdatoen, når siden åbnes. Der gemmes kun indstillinger (`aktie_state`, nøgle `paper`), ingen handler.
 - Signal på dagens lukkekurs, handel til den næste. Dagens ufærdige kurs og den ældre månedlige historik bruges ikke.
 - Kurtage med minimum, valutaveksling og et skønnet spread er trukket fra. Udbytte og skat er ikke med.
-- Tiden før `live` er en afprøvning på gamle kurser af papirer, ejerne selv har valgt, og ser derfor for god ud. «Siden live-start» er den ærlige måling.
+- Fra `live` starter alle agenter med kontanter og ingen aktier, og det er den ærlige måling. Tiden før er et adskilt forløb: en afprøvning på gamle kurser af papirer, ejerne selv har valgt, og den ser derfor for god ud.
 - Kursmønster-agenten kræver migrationen `20261222200000_aktie_ohlc.sql` og de nye versioner af `aktie-prices` og `aktie-prices-cron`, i den rækkefølge. Tryk derefter «Opdatér kurser» én gang.
 - Daytrading er sat på pause efter Runes ønske.
 
