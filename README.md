@@ -10,7 +10,8 @@ Aktie command center – aktier.bronimo.dk (GitHub Pages, ingen build)
 - `aktie_ai_grundlag` gemmer, hvad AI-agenterne fik at se, søgte på, læste, svarede og brugte.
 - `aktie_ai_agent.model` vælges på siden. En ny model skal ind i `PRICE` (engine.js), `AI_MODELS` (agenter.js) og tabellens check.
 - AI-agenterne (`ai` og `kritiker`) er `supabase/functions/aktie-ai-agent` (verify_jwt=false, `x-cron-secret`, nøglen `AKTIE_ANTHROPIC_API_KEY`). `engine.js` er dens regnskab og grænser. Tilstand i `aktie_ai_agent`, dagbog i `aktie_ai_log`, faste erfaringer fra solgte positioner i `aktie_ai_laering`. Jobbet `aktie-ai-agent` kalder den hvert tiende minut kl. 6-13.50 UTC tirsdag-lørdag: første kald sender en batch, de næste henter svaret. `aktiv=false` i `aktie_ai_agent` sætter en agent på pause; appen må kun ændre den og `model`.
-- `placement.js` og `style.css` deles af de to sider.
+- Forsiden (`renderOverblik`): nøgletal, det vigtigste fra handlingsplanen, største positioner, konti mod verdensindekset og udvikling. Periodeknapperne styrer den samme vælger som øverst.
+- `calc.js`, `placement.js` og `style.css` deles af de to sider.
 - `vendor/`: supabase-js og Chart.js med fast version. Skift filnavn i `index.html` og `sw.js` ved opdatering.
 - `supabase/`: edge-funktioner og migrationer. De udrulles særskilt; merge udruller kun hjemmesiden.
   `aktie-prices-cron` og `aktie-paper-cron` udrulles med verify_jwt=false, de andre med true.

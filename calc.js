@@ -61,7 +61,7 @@ function computeRaw(opts){
     /* Et papir fra en ombytning er ikke handlet endnu: brug anskaffelseskursen i stedet for 0 */
     for(const i in qty)if(lastT[i]==null&&!hist[i])lastT0[i]=cst[i]/qty[i];
     S[m]={cost,nd:run.nd,div:run.div,real:run.real,cash:run.cash,flow:run.flow,qty,last:{...lastT0,...lastT},cst};
-    const e={d:t.booking_date,cash:run.cash,flow:run.flow,qty,last:{...lastT0,...lastT},cst};if(D.length&&D[D.length-1].d===e.d)D[D.length-1]=e;else D.push(e)};
+    const e={d:t.booking_date,cost,nd:run.nd,cash:run.cash,flow:run.flow,qty,last:{...lastT0,...lastT},cst};if(D.length&&D[D.length-1].d===e.d)D[D.length-1]=e;else D.push(e)};
   list.forEach(t=>{step(t);snap(t)});
   Object.values(late).flat().forEach(t=>{const p=P(t);doOut(t,p,Math.abs(+t.quantity||0),t.account_id+'|'+t.booking_date)});
   const holdings=Object.values(pos).filter(p=>p.qty>1e-9&&p.isin&&(p.cost>0.5||(secs[p.isin]||{}).price!=null)).map(p=>{
@@ -107,6 +107,39 @@ function periodReturn(ser,R){
   let gain=0,tw=1,prevW=prev?prev.value+prev.cash:0,prevF=prev?prev.flow:0;
   for(const s of inP){const W=s.value+s.cash,F=s.flow-prevF,g=W-prevW-F,den=prevW+F/2;gain+=g;if(den>1)tw*=1+g/den;prevW=W;prevF=s.flow}
   return{gain,twr:tw-1}}
+/* Dag for dag fra en dato: værdi, anskaffelse, indskud og optjent afkast (værdi + kontanter − indskud). Sidste punkt er værdien nu. */
+function dailySeries(R,from){
+  const D=R.daily||[],ds=new Set();if(!D.length)return[];
+  const isins=new Set(D.flatMap(e=>Object.keys(e.qty)));
+  isins.forEach(i=>(hist[i]||[]).forEach(x=>{if(x.d>=from&&x.d>=D[0].d&&new Date(x.d+'T12:00:00').getDay()%6)ds.add(x.d)}));
+  const at={},px={};let k=0;
+  const out=[...ds].sort().map(d=>{while(k+1<D.length&&D[k+1].d<=d)k++;const e=D[k];let value=0;
+    for(const[i,q]of Object.entries(e.qty)){const l=hist[i]||[];let n=at[i]||0;while(n<l.length&&l[n].d<=d)px[i]=l[n++].p;at[i]=n;value+=q*(px[i]!=null?px[i]:e.last[i]||0)}
+    return{d,value,cost:e.cost,netDep:e.nd,gain:value+e.cash-e.flow}});
+  const e=D[D.length-1],value=R.holdings.reduce((s,h)=>s+h.value,0),t=isoDay(new Date());
+  if(out.length&&out[out.length-1].d===t)out.pop();
+  if(out.length)out.push({d:t,value,cost:e.cost,netDep:e.nd,gain:value+e.cash-e.flow});
+  return out}
+/* Kursændring fra sidste lukkekurs før datoen til nu. Er den lukkekurs mere end 10 dage gammel, er svaret ukendt. */
+function priceChange(isin,from){
+  const ref=new Date(from+'T12:00:00');ref.setDate(ref.getDate()-1);const refD=isoDay(ref),l=hist[isin]||[];let p=null;
+  for(const x of l){if(x.d<=refD)p=x;else break}
+  const s=(secs[isin]||{}).price,now=s!=null&&s!==''?+s:l.length?l[l.length-1].p:null;
+  return!p||!p.p||now==null||(Date.parse(refD)-Date.parse(p.d))>10*864e5?null:now/p.p-1}
+/* Porteføljen mod et indeks, måned for måned (start = 100). Kun måneder med rigtige kurser for næsten alle papirer. */
+function indexPath(ser,isin){
+  const bh=(hist[isin]||[]).slice().sort((a,b)=>a.d.localeCompare(b.d)),bp=m=>{let r=null;for(const x of bh){if(x.d<=m+'-31')r=x.p;else break}return r};
+  const sf=sureFrom(ser),inP=ser.filter(s=>inMonth(s.m)&&sf&&s.m>=sf),cut=ser.some(s=>inMonth(s.m)&&(!sf||s.m<sf));
+  if(bh.length<2)return{why:'hist'};if(!inP.length)return{why:'own'};
+  const prev=ser[ser.indexOf(inP[0])-1]||null;let prevW=prev?prev.value+prev.cash:0,prevF=prev?prev.flow:0,idx=100;
+  const ms=[],all=[];if(prev){ms.push(prev.m);all.push(100)}
+  for(const s of inP){const W=s.value+s.cash,F=s.flow-prevF,g=W-prevW-F,den=prevW+F/2;if(den>1)idx*=1+g/den;prevW=W;prevF=s.flow;ms.push(s.m);all.push(idx)}
+  const k=ms.findIndex(m=>bp(m)!=null);if(k<0||k>=ms.length-1)return{why:'idx'};
+  const labs=ms.slice(k),b0=bp(ms[k]),o0=all[k],own=all.slice(k).map(v=>+(100*v/o0).toFixed(2)),ref=labs.map(m=>+(100*(bp(m)||b0)/b0).toFixed(2));
+  return{labs,own,ref,o:own[own.length-1]/100-1,r:ref[ref.length-1]/100-1,cut,late:k>0}}
+/* Lille kurve uden akser. Tallet ved siden af siger det samme. */
+function spark(P,k){if(!P||P.length<3)return'';const v=P.map(e=>e.v),a=Math.min(...v),z=Math.max(...v)-a||1,step=Math.max(1,Math.ceil(v.length/60)),pts=v.map((y,i)=>[i,y]).filter((q,i)=>i%step===0||i===v.length-1).map(([i,y])=>`${(i/(v.length-1)*96+2).toFixed(1)},${(26-(y-a)/z*24).toFixed(1)}`).join(' ');
+  return`<svg class="spark" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="var(${k>=0?'--pos':'--neg'})" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`}
 const taxPaid=(accId,yr)=>-txs.filter(t=>t.account_id===accId&&(t.booking_date||'').startsWith(String(yr))&&/^AFKASTSKAT/i.test(t.tx_type||'')).reduce((s,t)=>s+(+t.amount||0),0);
 function yearGain(ser,yr){const y=String(yr),inY=ser.filter(s=>s.m.startsWith(y));if(!inY.length)return 0;
   const prev=ser[ser.indexOf(inY[0])-1]||null;let g=0,prevW=prev?prev.value+prev.cash:0,prevF=prev?prev.flow:0;

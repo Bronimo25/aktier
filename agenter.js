@@ -99,9 +99,6 @@ function holds(k){const r=results.R[k],f=r.scale||1,s=AI[k]?ais[k].state:null,{p
   return{L:L.map(h=>{const p=pos[h.isin];return p?{...h,k,qty:p.qty,buyPx:p.avg,now:h.value/p.qty}:{...h,k}}),cash:s?s.cash*f:Math.max(0,r.cash)}}
 const stk=n=>n==null?'–':fmt(n,n<10?2:n%1<.05?0:1),kurs=n=>n==null?'–':fmt(n,2);
 function chips(k){const a=ais[k],r=results.R[k],b=a?a.state.brake:r.brake;return(a?a.aktiv?a.venter?'<span class="chip">analyserer nu</span>':'':'<span class="chip mut">pause</span>':'')+(b?'<span class="chip neg">nødbremse</span>':'')}
-/* Lille kurve uden akser. Tallet ved siden af siger det samme. */
-function spark(P,k){if(!P||P.length<3)return'';const v=P.map(e=>e.v),a=Math.min(...v),z=Math.max(...v)-a||1,step=Math.max(1,Math.ceil(v.length/60)),pts=v.map((y,i)=>[i,y]).filter((q,i)=>i%step===0||i===v.length-1).map(([i,y])=>`${(i/(v.length-1)*96+2).toFixed(1)},${(26-(y-a)/z*24).toFixed(1)}`).join(' ');
-  return`<svg class="spark" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="var(${k>=0?'--pos':'--neg'})" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`}
 /* AI-agenterne kører kl. 6 UTC tirsdag til lørdag */
 function nextRun(){const n=new Date(),x=new Date(n);x.setUTCHours(6,0,0,0);while(x<=n||[0,1].includes(x.getUTCDay()))x.setUTCDate(x.getUTCDate()+1);const same=isoDay(x)===isoDay(n);return(same?'i dag':x.toLocaleDateString('da-DK',{weekday:'long'}))+' kl. '+x.toLocaleTimeString('da-DK',{hour:'2-digit',minute:'2-digit'})}
 const card=(l,v,k='',s='')=>`<div class="card"><div class="l">${l}</div><div class="v ${k}">${v}</div>${s?`<div class="muted">${s}</div>`:''}</div>`;

@@ -45,28 +45,32 @@
 <main><div class="top"><div class="crumb">Aktier / <b id="crumb">Overblik</b></div><div class="row" style="margin:0"><select id="period"></select><input type="date" id="pFrom" style="display:none"><input type="date" id="pTo" style="display:none"><button class="secondary" id="logoutBtn">Log ud</button></div></div>
 <div class="content">
 <div class="panel active" id="p-overblik">
-  <h1 class="hello" id="hello">Goddag</h1><p class="sub" id="status">Henter data…</p>
+  <div class="hd"><div><h1 class="hello" id="hello">Goddag</h1><p class="sub" id="status">Henter data…</p></div><div id="perBar"></div></div>
+  <div id="ovNote"></div>
   <div class="cards" id="kpis"></div>
-  <p class="muted" id="periodNote" style="margin:-.6rem 0 1.4rem"></p>
-  <div class="box"><h2>Værdi, anskaffelse og indskud over tid</h2><div class="chartbox" style="height:320px"><canvas id="chVal"></canvas></div></div>
-  <div class="cards" id="kpis2"></div>
-  <div class="box"><h2>Kræver opmærksomhed <span class="chip amb" id="attN"></span></h2><div id="attention"></div></div>
   <div class="grid2">
-    <div class="box"><h2>Markedsværdi pr. konto</h2><div class="chartbox"><canvas id="chAcc"></canvas></div></div>
+    <div class="box"><h2>Kræver opmærksomhed <span class="chip amb" id="attN"></span></h2><div id="attention"></div></div>
+    <div class="box"><h2>Største positioner</h2><div id="topPos"></div></div>
+  </div>
+  <div class="box"><h2>Konti</h2><div id="accBoard"></div><p class="muted" id="accNote"></p></div>
+  <div class="box"><h2 id="valTitle">Udvikling</h2><div class="chartbox" style="height:320px"><canvas id="chVal"></canvas></div></div>
+  <div class="grid2">
+    <div class="box"><h2 id="factsTitle">Sådan er afkastet sat sammen</h2><div id="facts"></div></div>
     <div class="box"><h2>Udbytter pr. år</h2><div class="chartbox"><canvas id="chDiv"></canvas></div></div>
   </div>
-  <div class="box"><h2>Afkast pr. konto</h2><div class="scroll" id="accTable"></div></div>
   <details class="box fold" id="aiBox"><summary><h2>AI-analyse af porteføljen</h2></summary>
     <p class="muted">Sender kun et resumé (papirer, værdi, fordeling og kontotyper) til Claude, ingen transaktioner, konto- eller personnavne. Forslagene er input til overvejelse, ikke personlig rådgivning.</p>
     <div class="row"><button id="aiBtn">Analysér portefølje</button><span id="aiOld"></span></div><div id="aiOut"></div></details>
   <details class="box fold" id="divBox"><summary><h2>Forslag til bedre spredning</h2></summary><div id="divOut"></div></details>
   <details class="box fold" id="moreCharts"><summary><h2>Flere grafer</h2></summary>
   <div class="grid2">
+    <div><h3>Markedsværdi pr. konto</h3><div class="chartbox"><canvas id="chAcc"></canvas></div></div>
     <div><h3>Realiseret gevinst pr. år</h3><div class="chartbox"><canvas id="chReal"></canvas></div></div>
     <div><h3>Gebyrer og skat pr. år</h3><div class="chartbox"><canvas id="chFees"></canvas></div></div>
     <div><h3>Værdi mod anskaffelse pr. konto</h3><div class="chartbox"><canvas id="chAccVC"></canvas></div></div>
     <div><h3>Gevinst/tab pr. værdipapir</h3><div class="chartbox" style="height:360px"><canvas id="chPos"></canvas></div></div>
   </div></details>
+  <details class="box fold"><summary><h2>Sådan skal tallene læses</h2></summary><p class="muted" id="periodNote"></p></details>
 </div>
 
 <div class="panel" id="p-beholdning">
