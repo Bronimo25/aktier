@@ -124,3 +124,11 @@ dialog#ask{border:1px solid var(--bdr2);border-radius:22px;background:var(--pane
  .row button.x{flex:none;width:44px;padding:.5rem}
  .tip summary,.tip a{display:inline-block;padding:.35rem 0}
 }
+/* Trin efter import */
+.flow{list-style:none;margin:1rem 0 0;padding:0}
+.flow>li{position:relative;padding:0 0 .9rem 1.8rem}
+.flow>li::before{content:'✓';position:absolute;left:0;top:0;font-weight:700;color:var(--accent)}
+.flow>li.obs::before{content:'!';left:.3rem;color:var(--amber)}
+.flow>li.nu::before{content:'';top:.25rem;width:.8rem;height:.8rem;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:flowspin 1s linear infinite}
+@keyframes flowspin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.flow>li.nu::before{animation:none}}

@@ -33,7 +33,7 @@ function computeRaw(opts){
   const src=txs.filter(t=>(!opts.acc||t.account_id===opts.acc)&&(!opts.isin||t.isin===opts.isin));
   const list=[...src].sort((a,b)=>(a.booking_date||'').localeCompare(b.booking_date||'')||((ord[typ(a.tx_type)]??4)-(ord[typ(b.tx_type)]??4)));
   const inQty={};list.forEach(t=>{if(typ(t.tx_type)==='in'){const k=t.account_id+'|'+t.booking_date;inQty[k]=(inQty[k]||0)+Math.abs(+t.quantity||0)}});
-  const pool={},late={};
+  const pool={},late={},over=[];
   const doOut=(t,p,q,day)=>{const avg=p.qty>0?p.cost/p.qty:0;const m=Math.min(q,p.qty);pool[day]=(pool[day]||0)+avg*m;p.qty-=m;p.cost-=avg*m;if(p.qty<1e-9){p.qty=0;p.cost=0}};
   const step=t=>{
     const ty=typ(t.tx_type,t.note),a=A(t.account_id),inR=inPeriod(t.booking_date),f=inR?a:{},amt=+t.amount||0,q=Math.abs(+t.quantity||0),day=t.account_id+'|'+t.booking_date,y=(t.booking_date||'').slice(0,4);
@@ -48,7 +48,7 @@ function computeRaw(opts){
       const p=P(t),sc=SC(t);if(ty!=='redeem')sc.trades++;sc.last=t.booking_date;
       if(q&&ty!=='redeem'){p.lastPrice=Math.abs(amt)/q;p.lastDate=t.booking_date}
       if(ty==='buy'){p.qty+=q;p.cost+=Math.abs(amt);sc.bought+=Math.abs(amt)}
-      else{const avg=p.qty>0?p.cost/p.qty:0;const sold=Math.min(q,p.qty);
+      else{const avg=p.qty>0?p.cost/p.qty:0;const sold=Math.min(q,p.qty);if(ty==='sell'&&q>p.qty+1e-6)over.push({account_id:t.account_id,isin:t.isin,name:t.security,d:t.booking_date,q,had:p.qty});
         // Nordnets «Resultat» står i papirets egen valuta, så gevinsten regnes af beløbene i kroner (gennemsnitsmetoden)
         const r=Math.abs(amt)-avg*sold;
         sc.real+=r;sc.sold+=Math.abs(amt);run.real+=r;if(inR){f.realized+=r;realByYear[y]=(realByYear[y]||0)+r}
@@ -80,7 +80,7 @@ function computeRaw(opts){
         const c=(cur.cst||{})[isin]||0;ctot+=c;if(!hist[isin]||hist[isin][0].d>key+'-31')unk+=c}
       series.push({m:key,cost:cur.cost,netDep:cur.nd,div:cur.div,real:cur.real,cash:cur.cash,flow:cur.flow,value,qty:qsum,sure:ctot<1||unk/ctot<.1});m++;if(m>12){m=1;y++}}
     if(series.length)series[series.length-1].value=holdings.reduce((x,h)=>x+h.value,0)}
-  return{holdings,acc,divByYear,realByYear,feeByYear,bySec,series,daily:D}}
+  return{holdings,acc,divByYear,realByYear,feeByYear,bySec,series,daily:D,over}}
 
 function dailyOk(){const c=new Date(Date.now()-30*864e5).toISOString().slice(0,10);return Object.values(hist).some(h=>h.filter(x=>x.d>=c).length>=5)}
 function shortReturn(R,from=period.from){
