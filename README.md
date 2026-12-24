@@ -4,7 +4,8 @@ Aktie command center – aktier.bronimo.dk (GitHub Pages, ingen build)
 - `calc.js`: alle beregninger, uden DOM og netværk. `app.js`: visning og data. `store.js`: lokal kopi af data.
 - `agenter.html` + `agenter.js`: egen side til papirhandel og agenter. `paper.js`: agenternes regler og regnskab. `orders.js`: grænser for rigtige ordrer.
 - Lukkekursen for dagen før er ofte tom hos Yahoo om morgenen. `aktie-paper-cron/bars.js` udfylder den fra seneste kurs, og en ny dag tæller først, når mindst halvdelen af aktielisten har kurser (`ready`/`paperReady`).
-- Agentsidens faner: Overblik (`#paper`), én side pr. agent (`#agent/<navn>`), Handler (`#trades`), Råd (`#advice`) og Indstillinger (`#rules`). Alle agenter starter på live-datoen med startkapitalen og ingen aktier (`paperLive`). Afprøvningen på gamle kurser er et helt adskilt forløb, der slutter dagen før (`paperTrial`).
+- `exam.js`: faste krav til agenterne (fanen Eksamen, `#exam`), kun på kurser fra live-datoen. Tabellen `aktie_forsoeg` er loggen over alle forsøg. Appen kan kun tilføje. Ændres en regel, så tilføj en række med `nulstiller=true`, så eksamen begynder forfra.
+- Agentsidens faner: Overblik (`#paper`), én side pr. agent (`#agent/<navn>`), Handler (`#trades`), Eksamen, Råd (`#advice`) og Indstillinger (`#rules`). Alle agenter starter på live-datoen med startkapitalen og ingen aktier (`paperLive`). Afprøvningen på gamle kurser er et helt adskilt forløb, der slutter dagen før (`paperTrial`).
 - Papirhandelens aktier ligger i tabellen `aktie_paper_universe` (kurser og udbytter i DKK, skrevet forfra hver nat af `aktie-paper-cron`, verify_jwt=false).
   Kolonnen `regnskab` er næste regnskabsdato fra Yahoo.
 - `aktie_paper_log` gemmer regelagenternes handler dag for dag fra live-start. Appen kan kun tilføje. Hæv `PAPER_VERSION` i `paper.js`, når en regel ændres.

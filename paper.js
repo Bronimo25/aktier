@@ -12,6 +12,12 @@ const PAPER_AGENTS={
   momentum:{name:'Momentum-agent',text:'Rangerer hver måned alle papirer efter gennemsnittet af 3, 6 og 12 måneders afkast og holder de 5 stærkeste med positivt afkast.'},
   rebalancering:{name:'Rebalancerings-agent',text:'Fordeler op til 40 % ligeligt på 10 aktier, højst 10 % i hver, og resten i verdensindekset (IWDA). Vælger ved start de 10 aktier, der har svinget mindst det seneste år. Tjekker hver måned og handler, når en andel er over 5 procentpoint eller en fjerdedel ved siden af målet.'},
   maaned:{name:'Månedsspar-agent',text:'Køber verdensindekset (IWDA) for en tolvtedel af startkapitalen hver måned, til pengene er brugt. Den sælger aldrig og er målestok for de aktive agenter.'}};
+/* Reglernes tal samlet ét sted. Eksamen (exam.js) flytter dem 20 % op og ned for at se, om en regel kun virker med netop disse tal. */
+const PAPER_TUNE={
+  moenster:{rsi:45,take:12,stop:8,bars:30,sma:200},
+  trend:{sma:200,band:1},
+  dip:{fall:7,days:5,take:10,stop:8,bars:60,sma:200},
+  momentum:{top:5,look:1}};
 function paperCfg(s){const n=(v,d,lo,hi)=>{const x=+v;return v!=null&&v!==''&&isFinite(x)&&x>=lo&&x<=hi?x:d},D=PAPER_DEFAULTS,o=s||{},day=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')?v:null;
   return{capital:n(o.capital,D.capital,1000,1e8),start:day(o.start),live:day(o.live),fee:n(o.fee,D.fee,0,5),minFee:n(o.minFee,D.minFee,0,500),fx:n(o.fx,D.fx,0,5),spread:n(o.spread,D.spread,0,5),maxPct:n(o.maxPct,D.maxPct,1,100),maxHoldings:Math.round(n(o.maxHoldings,D.maxHoldings,1,50))}}
 /* Kurtage med minimum pr. handel, halvt spread og valutaveksling for papirer i fremmed valuta. Kurtage og veksling: Nordnets priser ifølge kurtage.dk, oktober 2026. Spread er et skøn. */
@@ -22,6 +28,8 @@ const PAPER_CUR={CO:'DKK',ST:'SEK',OL:'NOK',HE:'EUR',DE:'EUR',F:'EUR',AS:'EUR',P
 /* Handelsvaluta ud fra Yahoo-symbolet. Ukendt børs regnes som fremmed valuta. */
 const paperCurOf=sym=>!sym?null:!sym.includes('.')?'USD':PAPER_CUR[sym.split('.').pop()]||'?';
 function paperSma(p,n){const out=new Array(p.length).fill(null);let s=0;for(let i=0;i<p.length;i++){s+=p[i];if(i>=n)s-=p[i-n];if(i>=n-1)out[i]=s/n}return out}
+/* Kursens gennemsnit over n dage. 200 dage er regnet på forhånd, andre længder gemmes første gang. */
+const paperAvg=(s,n)=>n===200?s.a200:(s.avg=s.avg||{})[n]||(s.avg[n]=paperSma(s.p,n));
 function paperRsi(p,n=14){const out=new Array(p.length).fill(null);let u=0,d=0;
   for(let i=1;i<p.length;i++){const c=p[i]-p[i-1],a=Math.max(c,0),b=Math.max(-c,0);
     if(i<=n){u+=a/n;d+=b/n}else{u=(u*(n-1)+a)/n;d=(d*(n-1)+b)/n}
@@ -74,27 +82,27 @@ const PAPER_RULES={
     if(g<=stop)out.push({isin:i,side:'sell',reason:`Stop-loss: ${paperPc(g)} siden køb (grænse ${paperPc(stop,0)})`});
     else if(g>=take)out.push({isin:i,side:'sell',reason:`Gevinst taget: ${paperPc(g)} siden køb (mål ${paperPc(take,0)})`});
     else if(q.bars>=maxBars)out.push({isin:i,side:'sell',reason:`Tidsgrænse: ${maxBars} handelsdage uden at ramme mål eller stop`})}},
-  dip(x){const out=[];this.exits(x,out,10,-8,60);
-    for(const i of x.stocks){const s=x.S[i],k=x.k(i);if(k==null||k<5||s.a200[k]==null||x.pos[i]||x.cool(i))continue;const f=(s.p[k]/s.p[k-5]-1)*100;
-      if(f<=-7&&s.p[k]>s.a200[k])out.push({isin:i,side:'buy',rank:-f,reason:`Fald på ${paperPc(f)} over 5 dage, men stadig over 200-dages gennemsnit`})}return out},
-  moenster(x){const out=[];this.exits(x,out,12,-8,30);
-    for(const i of x.stocks){const s=x.S[i],k=x.k(i);if(k==null||s.a200[k]==null)continue;const m=paperPattern(s,k);if(!m)continue;
+  dip(x){const out=[],T=x.t;this.exits(x,out,T.take,-T.stop,T.bars);
+    for(const i of x.stocks){const s=x.S[i],k=x.k(i);const a=paperAvg(s,T.sma);if(k==null||k<T.days||a[k]==null||x.pos[i]||x.cool(i))continue;const f=(s.p[k]/s.p[k-T.days]-1)*100;
+      if(f<=-T.fall&&s.p[k]>a[k])out.push({isin:i,side:'buy',rank:-f,reason:`Fald på ${paperPc(f)} over ${T.days} dage, men stadig over ${T.sma}-dages gennemsnit`})}return out},
+  moenster(x){const out=[],T=x.t;this.exits(x,out,T.take,-T.stop,T.bars);
+    for(const i of x.stocks){const s=x.S[i],k=x.k(i),a=paperAvg(s,T.sma);if(k==null||a[k]==null)continue;const m=paperPattern(s,k);if(!m)continue;
       if(m.dir<0&&x.pos[i]&&!out.some(o=>o.isin===i))out.push({isin:i,side:'sell',reason:`${m.name} (vendemønster nedad)`});
       const r=Math.min(...s.rsi.slice(k-2,k+1));
-      if(m.dir>0&&!x.pos[i]&&!x.cool(i)&&r<45&&s.p[k]>s.a200[k])out.push({isin:i,side:'buy',rank:45-r,reason:`${m.name} efter fald. RSI var nede på ${Math.round(r)}, og kursen er over 200-dages gennemsnit`})}return out},
-  trend(x){const out=[];for(const i of x.own){const s=x.S[i],k=x.k(i);if(k==null||s.a200[k]==null)continue;const g=(s.p[k]/s.a200[k]-1)*100;
-      if(x.pos[i]&&g<-1)out.push({isin:i,side:'sell',reason:`Kursen er ${paperPc(g)} i forhold til 200-dages gennemsnit`});
-      else if(!x.pos[i]&&g>1)out.push({isin:i,side:'buy',rank:g,reason:`Kursen er ${paperPc(g)} over 200-dages gennemsnit`})}return out},
-  momentum(x){if(!x.newMonth)return[];const r=[];for(const i of x.own){const s=x.S[i],k=x.k(i);if(k==null||k<252)continue;const sc=[63,126,252].reduce((t,n)=>t+s.p[k]/s.p[k-n]-1,0)/3*100;if(sc>0)r.push([i,sc])}
-    const top=r.sort((a,b)=>b[1]-a[1]).slice(0,5),out=[];
-    for(const i in x.pos)if(!top.some(t=>t[0]===i))out.push({isin:i,side:'sell',reason:'Ikke længere blandt de 5 stærkeste'});
-    top.forEach(([i,sc],n)=>{if(!x.pos[i])out.push({isin:i,side:'buy',rank:sc,value:x.eq/5,reason:`Nr. ${n+1} i styrke: ${paperPc(sc)} i snit over 3, 6 og 12 måneder`})});return out},
+      if(m.dir>0&&!x.pos[i]&&!x.cool(i)&&r<T.rsi&&s.p[k]>a[k])out.push({isin:i,side:'buy',rank:T.rsi-r,reason:`${m.name} efter fald. RSI var nede på ${Math.round(r)}, og kursen er over ${T.sma}-dages gennemsnit`})}return out},
+  trend(x){const out=[],T=x.t;for(const i of x.own){const s=x.S[i],k=x.k(i),a=paperAvg(s,T.sma);if(k==null||a[k]==null)continue;const g=(s.p[k]/a[k]-1)*100;
+      if(x.pos[i]&&g<-T.band)out.push({isin:i,side:'sell',reason:`Kursen er ${paperPc(g)} i forhold til ${T.sma}-dages gennemsnit`});
+      else if(!x.pos[i]&&g>T.band)out.push({isin:i,side:'buy',rank:g,reason:`Kursen er ${paperPc(g)} over ${T.sma}-dages gennemsnit`})}return out},
+  momentum(x){if(!x.newMonth)return[];const T=x.t,L=[63,126,252].map(n=>Math.round(n*T.look)),r=[];for(const i of x.own){const s=x.S[i],k=x.k(i);if(k==null||k<L[2])continue;const sc=L.reduce((t,n)=>t+s.p[k]/s.p[k-n]-1,0)/3*100;if(sc>0)r.push([i,sc])}
+    const top=r.sort((a,b)=>b[1]-a[1]).slice(0,T.top),out=[];
+    for(const i in x.pos)if(!top.some(t=>t[0]===i))out.push({isin:i,side:'sell',reason:`Ikke længere blandt de ${T.top} stærkeste`});
+    top.forEach(([i,sc],n)=>{if(!x.pos[i])out.push({isin:i,side:'buy',rank:sc,value:x.eq/T.top,reason:`Nr. ${n+1} i styrke: ${paperPc(sc)} i snit over 3, 6 og 12 måneder`})});return out},
   rebalancering(x){if(!x.newMonth)return[];
     if(!x.mem.target){const vol=i=>{const s=x.S[i],k=x.k(i);let v=0;for(let j=k-251;j<=k;j++)v+=Math.log(s.p[j]/s.p[j-1])**2;return v},st=x.stocks.filter(i=>x.k(i)>=252).map(i=>[i,vol(i)]).sort((a,b)=>a[1]-b[1]).slice(0,10).map(a=>a[0]);x.mem.target={[PAPER_BENCH]:1};const w=Math.min(.1,.4/st.length);st.forEach(i=>{x.mem.target[i]=w;x.mem.target[PAPER_BENCH]-=w})}
     const out=[];for(const i in x.mem.target){const t=x.mem.target[i],w=(x.pos[i]?x.pos[i].qty*x.last[i]:0)/x.eq,df=w-t;if(x.k(i)==null)continue;
       if(!x.pos[i]||(Math.abs(df)>.05||Math.abs(df)>t*.25)&&Math.abs(df)*x.eq>=500)out.push({isin:i,side:df>0?'sell':'buy',rank:t,value:Math.abs(df)*x.eq,reason:x.pos[i]?`Andel ${paperPc(w*100).replace('+','')} mod mål ${paperPc(t*100).replace('+','')}`:`Køb til målandel ${paperPc(t*100).replace('+','')}`})}return out},
   maaned(x){return x.newMonth&&x.cash>=500?[{isin:PAPER_BENCH,side:'buy',value:x.cfg.capital/12,reason:'Fast månedskøb'}]:[]}};
-function paperRun(key,M,cfgIn){
+function paperRun(key,M,cfgIn,tune){
   const cfg=paperCfg(cfgIn),no=why=>({ok:false,why,cfg});
   if(!M.dates.length)return no('Der er ingen daglige kurser endnu');
   if((key==='rebalancering'||key==='maaned')&&!M.S[PAPER_BENCH])return no('Venter på kurser for verdensindekset');
@@ -122,7 +130,7 @@ function paperRun(key,M,cfgIn){
     const eq=eqNow();equity.push({d,v:eq});
     if(!free){brk=paperBrake(equity.slice(-22).map(e=>e.v),brk);if(brk)pend=pend.filter(o=>o.side!=='buy')}
     // 3) nye signaler
-    const x={d,S,cfg,own:M.own,stocks,pos,last,mem,cash,eq,newMonth:d.slice(0,7)!==prevM||(!brk&&!!mem.wait),k:i=>S[i].at[d]??null,cool:i=>sold[i]!=null&&n-sold[i]<10};prevM=d.slice(0,7);if(x.newMonth)mem.wait=!!brk; // månedens køb venter, til nødbremsen slipper
+    const x={d,S,cfg,t:{...PAPER_TUNE[key],...tune},own:M.own,stocks,pos,last,mem,cash,eq,newMonth:d.slice(0,7)!==prevM||(!brk&&!!mem.wait),k:i=>S[i].at[d]??null,cool:i=>sold[i]!=null&&n-sold[i]<10};prevM=d.slice(0,7);if(x.newMonth)mem.wait=!!brk; // månedens køb venter, til nødbremsen slipper
     for(const o of PAPER_RULES[key](x)){if(pend.some(y=>y.isin===o.isin))continue;
       if(!free&&o.side==='buy'){if(brk)continue;const w=paperSize(S[o.isin].vol[S[o.isin].at[d]]);o.value=(o.value||eq*cfg.maxPct/100)*w}pend.push(o)}});
   const end=equity[equity.length-1].v;let peak=cfg.capital,dd=0;for(const e of equity){peak=Math.max(peak,e.v);dd=Math.min(dd,e.v/peak-1)}
@@ -138,8 +146,8 @@ function paperRun(key,M,cfgIn){
 
 /* To adskilte forløb med hver sin startkapital. 'live' begynder på live-datoen med kontanter og ingen beholdning, ligesom AI-agenterne.
    'trial' er afprøvningen på gamle kurser og slutter dagen før. Den får et marked uden kurser fra live-datoen og frem. */
-const paperLive=(key,M,s)=>{const c=paperCfg(s);return paperRun(key,M,{...c,start:c.live||c.start})};
-const paperTrial=(key,M,s)=>paperRun(key,M,{...paperCfg(s),live:null});
+const paperLive=(key,M,s,tune)=>{const c=paperCfg(s);return paperRun(key,M,{...c,start:c.live||c.start},tune)};
+const paperTrial=(key,M,s,tune)=>paperRun(key,M,{...paperCfg(s),live:null},tune);
 
 /* Antal, købskurs og salgskurs på handlerne. Købskursen er gennemsnittet af købene uden omkostninger.
    Mangler kursen på handlen (AI-agenterne), slås dagens lukkekurs op. Returnerer også de positioner, der er åbne til sidst. */

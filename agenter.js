@@ -4,16 +4,16 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=(n,d=0)=>n==null||isNaN(n)?'–':Number(n).toLocaleString('da-DK',{minimumFractionDigits:d,maximumFractionDigits:d});
 const kr=n=>fmt(n)+' kr.',pct=n=>n==null||!isFinite(n)?'–':fmt(n*100,1)+' %',cls=n=>n>0?'pos':n<0?'neg':'';
-const BENCH='IE00B4L5Y983',TABS={paper:'Overblik',agent:'Agenter',trades:'Handler',advice:'Råd',rules:'Indstillinger'};
+const BENCH='IE00B4L5Y983',TABS={paper:'Overblik',agent:'Agenter',trades:'Handler',exam:'Eksamen',advice:'Råd',rules:'Indstillinger'};
 // accounts, secs, txs, hist og rules kommer fra calc.js
-let PS={},booted=false,userId=null,chart=null,ohlc={},universe=[],ais={},names={},results=null,picked=null,ready=false,per='live';
+let PS={},booted=false,userId=null,chart=null,ohlc={},universe=[],ais={},trials=[],names={},results=null,picked=null,ready=false,per='live';
 const PD=(k,d)=>PS[k]!=null&&PS[k]!==''?+PS[k]:d;
 const nam=i=>{if(names[i])return names[i];const s=secs[i]||{};return s.display_name||s.name||i};
 const cv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
 let tab='paper';
 $('mnav').innerHTML=$('tabs').innerHTML;
-const render=()=>{if(ready)({paper:renderPaper,agent:renderAgent,trades:renderTrades,advice:renderAdvice,rules:renderRules}[tab])()};
+const render=()=>{if(ready)({paper:renderPaper,agent:renderAgent,trades:renderTrades,exam:renderExam,advice:renderAdvice,rules:renderRules}[tab])()};
 function show(t){tab=t;document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='p-'+t));
   document.querySelectorAll('#tabs button,#mnav button').forEach(b=>b.classList.toggle('active',b.dataset.t===t));$('crumb').textContent=TABS[t];render()}
 const route=()=>{const[t,k]=location.hash.slice(1).split('/');if(t==='agent'&&Object.hasOwn(AG,k||''))picked=k;show(TABS[t]?t:t==='live'?'rules':'paper')};
@@ -43,15 +43,19 @@ async function loadUniverse(){const{data,error}=await sb.from('aktie_paper_unive
 /* AI-agenten kører på serveren og skriver selv sin dagbog. Her læses den kun. */
 async function loadAi(){try{const[log,laer,st]=await Promise.all([fetchAll('aktie_ai_log','*','d,agent'),fetchAll('aktie_ai_laering','*','solgt,symbol,agent'),sb.from('aktie_ai_agent').select('id,agent,aktiv,model,state,updated_at,venter:busy->>batch').order('id')]);if(st.error)throw st.error;
   return Object.fromEntries(st.data.filter(r=>AI[r.agent]).map(r=>[r.agent,{...r,log:log.filter(l=>l.agent===r.agent),laer:laer.filter(l=>l.agent===r.agent)}]))}catch(e){console.warn('ai-agent',e);return{}}}
+/* Loggen over forsøg. Findes tabellen ikke, vises siden uden den. */
+async function loadTrials(){const{data,error}=await sb.from('aktie_forsoeg').select('*').order('id');if(error){console.warn('forsøg',error);return null}return data}
+async function addTrial(row){const{data,error}=await sb.from('aktie_forsoeg').insert({d:today(),...row}).select();if(error){BronimoSheet.toast('Loggen kunne ikke gemmes: '+error.message,5000);return false}
+  trials=[...(trials||[]),...data];if(results)results.exam=null;return true}
 async function saveState(k){const{error}=await sb.from('aktie_state').upsert({key:k,value:PS[k]===undefined?null:PS[k],updated_at:new Date().toISOString()});
   BronimoSheet.toast(error?'Kunne ikke gemme: '+error.message:'Gemt',4000)}
 
 async function boot(){
   try{
-    const[a,s,t,r,st,h,o,un,x]=await Promise.all([fetchAll('aktie_accounts','*','created_at'),fetchAll('aktie_securities','*','isin'),fetchAll('aktie_transactions','*','booking_date,nordnet_id'),fetchAll('aktie_rules','*','key'),
-      sb.from('aktie_state').select('key,value').then(r=>{if(r.error)throw r.error;return r.data}),loadHist(),loadOhlc(),loadUniverse(),loadAi()]);
+    const[a,s,t,r,st,h,o,un,x,tr]=await Promise.all([fetchAll('aktie_accounts','*','created_at'),fetchAll('aktie_securities','*','isin'),fetchAll('aktie_transactions','*','booking_date,nordnet_id'),fetchAll('aktie_rules','*','key'),
+      sb.from('aktie_state').select('key,value').then(r=>{if(r.error)throw r.error;return r.data}),loadHist(),loadOhlc(),loadUniverse(),loadAi(),loadTrials()]);
     accounts=a;secs=Object.fromEntries(s.map(x=>[x.isin,x]));txs=t;rules=groupRules(r);PS=Object.fromEntries(st.map(r=>[r.key,r.value]));
-    hist={};h.forEach(r=>(hist[r[0]]=hist[r[0]]||[]).push({d:r[1],p:+r[2]}));ohlc=o;universe=un;ais=x;clearCalc();ready=true;
+    hist={};h.forEach(r=>(hist[r[0]]=hist[r[0]]||[]).push({d:r[1],p:+r[2]}));ohlc=o;universe=un;ais=x;trials=tr;clearCalc();ready=true;
     // Første gang: et år tilbage som afprøvning, og live-start fra i dag
     if(!PS.paper){PS.paper=freshPaper();saveState('paper')}
   }catch(e){console.error(e);$('status').textContent='Kunne ikke hente data: '+(e.message||e)}
@@ -65,8 +69,13 @@ const addDays=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*864e5).toISOString().
 const today=()=>isoDay(new Date());
 const freshPaper=()=>{const d=new Date();d.setFullYear(d.getFullYear()-1);return{start:isoDay(d),live:today()}};
 const PF={pCap:'capital',pStart:'start',pMax:'maxPct',pHold:'maxHoldings',pFee:'fee',pMinFee:'minFee',pFx:'fx',pSpread:'spread'};
-$('pSave').onclick=()=>{const o={live:today()};for(const i in PF)o[PF[i]]=PF[i]==='start'?$(i).value:$(i).value===''?null:+$(i).value;if(!o.start)o.start=freshPaper().start;PS.paper=paperCfg(o);results=null;saveState('paper');renderRules()};
-$('pReset').onclick=()=>{PS.paper=freshPaper();results=null;saveState('paper');renderRules()};
+const PFN={capital:'startkapital',start:'afprøvning fra',maxPct:'maks. pr. papir',maxHoldings:'maks. antal',fee:'kurtage',minFee:'min. kurtage',fx:'valutaveksling',spread:'spread'};
+$('pSave').onclick=()=>{const o={live:today()};for(const i in PF)o[PF[i]]=PF[i]==='start'?$(i).value:$(i).value===''?null:+$(i).value;if(!o.start)o.start=freshPaper().start;logRestart(paperCfg(o));PS.paper=paperCfg(o);results=null;saveState('paper');renderRules()};
+$('pReset').onclick=()=>{logRestart(paperCfg(freshPaper()));PS.paper=freshPaper();results=null;saveState('paper');renderRules()};
+/* En ny start tæller som et forsøg, så man ikke kan starte forfra, til det ser godt ud. Det gamle resultat skrives med. */
+function logRestart(n){const c=paperCfg(PS.paper),L=Object.values(PF).filter(k=>c[k]!==n[k]).map(k=>`${PFN[k]} ${c[k]??'–'} til ${n[k]??'–'}`),keep=per;per='live';let got='';
+  try{if(!results)runAll();got=EXAM_RULES.map(view).filter(v=>v.ret!=null).map(v=>`${AG[v.k].name} ${sg(v.ret)}`).join(', ')}catch(e){console.warn('forsøg',e)}per=keep;
+  addTrial({slags:'indstilling',titel:'Regelagenterne startet forfra',detalje:`${L.length?'Ændret: '+L.join(', ')+'. ':'Samme indstillinger. '}Målt fra ${dk(c.live)}${got?': '+got:', uden resultat endnu'}.`,udfald:'beholdt',taeller:true})}
 const dk=d=>d?new Date(d+'T12:00:00').toLocaleDateString('da-DK',{day:'numeric',month:'short',year:'numeric'}):'–';
 const market=(U,before)=>paperMarket(U.hist,U.ohlc,U.kinds,before,U.symbols,U.divs);
 const pack=(M,R)=>{const ref=Object.values(R).find(r=>r.ok);return{M,R,ref,upTo:ref&&ref.equity[ref.equity.length-1].d}};
@@ -191,7 +200,7 @@ function switchRow(a){const last=a.log.filter(l=>l.syn).pop();
 async function saveAi(a,v,done){const k=Object.keys(v)[0],{data,error}=await sb.from('aktie_ai_agent').update(v).eq('id',a.id).select(k);
   if(error||!data.length)BronimoSheet.toast('Kunne ikke gemme: '+(error?error.message:'ingen adgang'),4000);else{a[k]=data[0][k];BronimoSheet.toast(AI[a.agent].name+' '+done(a),4000)}
   render()}
-document.addEventListener('change',e=>{const s=e.target.closest('[data-model]');if(!s)return;s.disabled=true;saveAi(ais[s.dataset.model],{model:s.value},a=>'bruger '+aiModel(a.model)+' fra næste analyse')});
+document.addEventListener('change',e=>{const s=e.target.closest('[data-model]');if(!s)return;s.disabled=true;const a=ais[s.dataset.model],was=a.model;saveAi(a,{model:s.value},a=>'bruger '+aiModel(a.model)+' fra næste analyse').then(()=>{if(a.model!==was)addTrial({slags:'model',agent:a.agent,titel:`${AI[a.agent].name}: ${aiModel(was)||was} skiftet til ${aiModel(a.model)}`,detalje:'Eksamen begynder forfra fra første analyse med den nye model.',udfald:'maales',taeller:true})})});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-ai]'),p=e.target.closest('[data-per]');if(p){per=p.dataset.per;render()}
   if(b){const a=ais[b.dataset.ai],on=!a.aktiv;b.disabled=true;saveAi(a,{aktiv:on},a=>a.aktiv?'er tændt':'er på pause')}});
 
@@ -252,6 +261,45 @@ function renderTrades(){
   const tt=L=>`<table class="tt"><tr class="th"><th>Handel</th><th class="n">Antal</th><th class="n">Købskurs</th><th class="n">Salgskurs</th><th class="n">Beløb</th><th class="n">Omkostning</th><th class="n">Resultat</th></tr>${L.map(t=>`<tr><td class="hd1"><span class="e1">${sidePill(t.side)}<b>${esc(nam(t.isin))}</b></span><small>${dk(t.d)} · ${go(t.k)}</small><details><summary>Begrundelse</summary>${esc(t.reason)}</details></td>${td('Antal',stk(t.qty))}${td('Købskurs',kurs(t.buyPx))}${td('Salgskurs',kurs(t.sellPx))}${td('Beløb',kr(t.value))}${td('Omkostning',kr(t.fee))}${td('Resultat',t.pnl==null?'–':res(t.pnl,pc(t.sellPx,t.buyPx)),cls(t.pnl))}</tr>`).join('')}</table>`,more=L.slice(15,200);
   $('tList').innerHTML=L.length?`${tt(L.slice(0,15))}${more.length?`<details class="rest"><summary>Vis ${more.length} mere</summary>${tt(more)}</details>`:''}${L.length>200?`<p class="muted">Viser de seneste 200 af ${L.length}.</p>`:''}`:`<p class="muted">Ingen handler${all?'':` siden ${short(live)} endnu`}.</p>`}
 $('tAgent').onchange=$('tPer').onchange=$('tSide').onchange=renderTrades;
+
+/* ---------- Eksamen og log over forsøg ---------- */
+const GATE={time:['Målt længe nok',v=>`${v} af ${EXAM.fullDays} handelsdage`],sells:['Nok afsluttede handler',v=>`${v} af ${EXAM.minSells} salg`],
+  index:['Slår verdensindekset',v=>pp(v),'Efter omkostninger'],double:['Også med dobbelte omkostninger',v=>pp(v),'Forskel til indekset, når kurtage, veksling og spread koster det dobbelte'],
+  robust:['Også når reglen ændres lidt',v=>`${v.won} af ${v.of} varianter`,`Hvert tal i reglen flyttes 20 % op og ned. Mindst ${EXAM.robust*100} % af varianterne skal slå indekset`],
+  single:['Også uden sin bedste aktie',v=>pp(v.diff),'Forskel til indekset, når gevinsten fra den bedste aktie trækkes fra'],
+  fall:['Falder ikke meget mere end indekset',v=>`${pct(v.own)} mod ${pct(v.index)}`,`Største fald må højst være ${EXAM.fallSlack*100} procentpoint dybere`]};
+const STAT={ok:['Opfyldt',''],no:['Ikke opfyldt',' neg'],early:['For tidligt',' mut']},VERD={ok:['Bestået',''],no:['Består ikke lige nu',' neg'],early:['For tidligt at bedømme',' mut']};
+const xChip=([t,c])=>`<span class="chip${c}">${t}</span>`,tries=()=>(trials||[]).filter(t=>t.taeller).length;
+const gateList=(e,k)=>`<ul class="xg">${e.gates.map(g=>{const[n,f,sub]=GATE[g.id],x=[g.id!=='robust'||!g.val||!g.val.lost.length?'':'Klarede ikke: '+g.val.lost.join(', '),g.id==='single'&&g.val&&g.val.isin?'Bedste aktie: '+nam(g.val.isin):''].filter(Boolean).join(' · ');
+  return`<li><span>${n}</span>${xChip(STAT[g.status])}<small>${g.val==null?sub:`<b>${f(g.val)}</b>${sub?' · '+sub:''}`}${x?' · '+esc(x):''}</small></li>`}).join('')}</ul>`;
+function examOf(k){
+  const r=results.R[k],live=paperCfg(PS.paper).live,b=results.M.S[BENCH];if(!r||!b)return null;const a=ais[k],from=examFrom(k,live,trials||[],a&&a.log),n=tries();
+  if(!a){if(!r.ok)return null;return{from,...examRule(k,r,b,r.cfg,(key,c,t)=>paperLive(key,results.M,c,t),from,n)}}
+  // AI-agenterne kan ikke køres om. Omkostningerne trækkes fra én gang til, og den bedste aktie tages ud.
+  const T=priced(k).trades.filter(t=>t.d>=from),S=T.filter(t=>t.pnl!=null),f=r.scale||1,divs=a.log.filter(l=>l.d>=from).flatMap(l=>l.udbytte||[]).map(x=>({isin:x.symbol,value:x.value*f}));
+  return{from,...examJudge({P:examCut(r.equity,from),index:b,sells:S.length,fees:T.reduce((s,t)=>s+t.fee,0),best:examBest(S,holds(k).L,divs),trials:n})}}
+function renderPractice(){const O=results.practice;$('xOld').innerHTML=O?EXAM_RULES.map(k=>O[k]?`<details class="xa"><summary><b>${esc(AG[k].name)}</b><span class="xp">${sg(O[k].ret)} mod indeks ${sg(O[k].ix)}</span>${O[k].early?xChip(STAT.early):xChip(O[k].verdict==='ok'?['Klarer øvelsen','']:['Klarer den ikke',' neg'])}</summary>${gateList(O[k],k)}</details>`:'').join(''):'<button type="button" class="secondary" id="xRun">Vis øvelsen</button>';}
+function renderExam(){
+  if(!results)runAll();const keep=per;per='live';const K=[...EXAM_RULES,...Object.keys(AI)],X=results.exam||(results.exam=Object.fromEntries(K.map(k=>[k,examOf(k)]))),L=K.filter(k=>X[k]);per=keep;
+  const live=paperCfg(PS.paper).live,when=n=>new Date(addDays(live,Math.round(n*365/252))+'T12:00:00').toLocaleDateString('da-DK',{month:'short',year:'numeric'}),n=tries(),max=Math.max(0,...L.map(k=>X[k].days));
+  $('xKpis').innerHTML=card('Bestået',`${L.filter(k=>X[k].verdict==='ok').length} af ${L.length}`,'','agenter til eksamen')+card('Målt indtil nu',max,'',`handelsdag${max===1?'':'e'} siden ${short(live)}`)
+    +card('Kan tidligst bestå',when(EXAM.fullDays),'',`første bedømmelse ca. ${when(EXAM.minDays)}`)+card('Forsøg',trials?n:'–','','prøvet på rigtige kurser');
+  $('xNote').innerHTML=`<p class="note"><b>En bestået eksamen giver ikke lov til at handle.</b> Den er kun jeres grundlag for at overveje det. Hver rigtig ordre skal stadig godkendes.</p>`;
+  $('xList').innerHTML=L.map(k=>{const e=X[k],moved=e.from>live;
+    return`<details class="xa"><summary><b>${esc(AG[k].name)}</b><span class="xp"><span class="wb"><i style="width:${Math.min(100,e.days/EXAM.fullDays*100)}%"></i></span>${e.days<EXAM.fullDays?`${e.days} af ${EXAM.fullDays}`:e.days} handelsdage</span>${xChip(VERD[e.verdict])}</summary>${moved?`<p class="muted">Målt forfra fra ${dk(e.from)}, fordi agenten blev ændret.</p>`:''}${gateList(e,k)}${e.luck==null?'':`<p class="note"><b>Held-tjek:</b> Med ${n} forsøg er der ca. ${fmt(e.luck*100)} % chance for, at mindst ét ville se så godt ud ved rent held.${e.luck>.05?' Så resultatet er ikke et bevis.':''}</p>`}</details>`}).join('')
+    +`<p class="muted">Rebalancerings-agenten og Månedsspar-agenten går ikke til eksamen. De er målestok og følger mest indekset.</p>`;
+  $('xWhy').innerHTML=`<p><b>Tid:</b> Intet bliver bedømt før ${EXAM.minDays} handelsdage, ca. et halvt år, og ingen kan bestå før ${EXAM.fullDays}, ca. et år. En måned siger næsten intet om, hvorvidt det er dygtighed eller held.</p>
+    <p><b>Regelagenter:</b> De kan spilles igennem igen. Derfor prøves de med dobbelte omkostninger og med hvert tal i reglen flyttet lidt. Virker en regel kun med ét bestemt tal, er den nok tilpasset fortiden.</p>
+    <p><b>AI-agenter:</b> De kan ikke køres om, for en AI svarer forskelligt og kan kende gamle kurser. I stedet trækkes deres omkostninger fra én gang til, og de skal klare sig uden gevinsten fra deres bedste aktie, så ét heldigt køb ikke er nok.</p>
+    <p><b>Held-tjek:</b> Et år er kort, og med mange forsøg vil et af dem let se godt ud. Derfor vises chancen for held ud fra antallet i loggen. Den er et groft skøn og ikke et krav, for det kan tage mange år at udelukke held helt.</p>
+    <p><b>Ændringer:</b> Bliver en regel, indstilling eller model ændret, begynder eksamen forfra for den agent, og ændringen kommer i loggen.</p>`;
+  renderPractice();
+  const out={maales:['Måles nu',''],beholdt:['Beholdt',' mut'],fejlet:['Virkede ikke',' neg'],droppet:['Droppet',' amb'],ide:['Idé',' mut']},row=t=>`<div class="ev"><div class="e1"><b>${esc(t.titel)}</b><span class="amt">${xChip(out[t.udfald]||[esc(t.udfald),' mut'])}</span></div><div class="muted">${dk(t.d)}${t.agent&&AG[t.agent]&&t.slags!=='agent'?' · '+esc(AG[t.agent].name):''}${t.taeller?' · tæller som forsøg':''}</div>${t.detalje?`<div class="why">${esc(t.detalje)}</div>`:''}</div>`;
+  const T=[...(trials||[])].reverse();$('xLog').innerHTML=trials?T.slice(0,8).map(row).join('')+(T.length>8?`<details class="rest"><summary>Vis ${T.length-8} mere</summary>${T.slice(8).map(row).join('')}</details>`:''):'<p class="muted">Loggen kunne ikke hentes.</p>'}
+document.addEventListener('click',e=>{const b=e.target.closest('#xRun');if(!b)return;b.disabled=true;b.textContent='Regner…';setTimeout(()=>{const X=trial(),ix=X.M.S[BENCH],c=paperCfg(PS.paper);
+  results.practice=ix?Object.fromEntries(EXAM_RULES.map(k=>[k,X.R[k].ok?examRule(k,X.R[k],ix,c,(key,v,t)=>paperTrial(key,X.M,v,t),X.R[k].equity[0].d,1,true):null])):{};renderPractice()},30)});
+$('xForm').onsubmit=async e=>{e.preventDefault();const o=$('xOut').value,b=e.target.querySelector('button');b.disabled=true;
+  if(await addTrial({slags:'ide',titel:$('xTitle').value.trim(),detalje:$('xText').value.trim()||null,udfald:o,taeller:o==='fejlet'||o==='beholdt'})){e.target.reset();BronimoSheet.toast('Gemt i loggen',3000);renderExam()}b.disabled=false};
 
 /* ---------- Råd om de rigtige beholdninger ---------- */
 function renderAdvice(){
