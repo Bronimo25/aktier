@@ -15,7 +15,7 @@ Aktie command center – aktier.bronimo.dk (GitHub Pages, ingen build)
 - Forsiden (`renderOverblik`): nøgletal, det vigtigste fra handlingsplanen, største positioner, konti mod verdensindekset og udvikling. Periodeknapperne styrer den samme vælger som øverst.
 - «Inden nytår» (`renderYearEnd`) vises øverst på forsiden i november og december. Punkterne kommer fra `actionItems` (feltet `due`) og fjernes fra «Kræver opmærksomhed». Fristerne står i `YEAR_END` i `calc.js` og skal slås op hvert år.
 - `calc.js`, `placement.js` og `style.css` deles af de to sider.
-- `look.css`: det løftede udseende (hovedtal, nøgletalsstribe, agentmærker og foldbare rækker). Indlæses efter `style.css`, foreløbig kun på agentsiden. Handler, ordrer og positioner tegnes alle af `line()` i `agenter.js`.
+- `look.css`: det løftede udseende (hovedtal, nøgletalsstribe, agentmærker og foldbare rækker). Indlæses efter `style.css` på begge sider. Handler, ordrer og positioner tegnes alle af `line()` i `agenter.js`.
 - `vendor/`: supabase-js og Chart.js med fast version. Skift filnavn i `index.html` og `sw.js` ved opdatering.
 - `supabase/`: edge-funktioner og migrationer. De udrulles særskilt; merge udruller kun hjemmesiden.
   `aktie-prices-cron`, `aktie-paper-cron` og `aktie-papirer` udrulles med verify_jwt=false, de andre med true.

@@ -174,7 +174,7 @@ function renderAll(){
   applyRuleText($('p-'+tab))}
 const sumAcc=(R,k)=>Object.values(R.acc).reduce((s,a)=>s+(a[k]||0),0);
 const sgn=v=>v==null||!isFinite(v)?'–':(Math.round(v*1000)>0?'+':'')+pct(Math.round(v*1000)/1000||0),skr=n=>(Math.round(n)>0?'+':'')+kr(Math.round(n)||0);
-const ocard=(l,v,k='',s='')=>`<div class="card"><div class="l">${l}</div><div class="v ${k}">${v}</div>${s?`<div class="muted">${s}</div>`:''}</div>`;
+const stat=(l,v,k='',s='')=>`<div class="st"><div class="l">${l}</div><div class="v ${k}">${v}</div>${s?`<div class="s">${s}</div>`:''}</div>`;
 /* Genveje til de mest brugte perioder. Alle perioder findes stadig i vælgeren øverst. */
 const PER_SHORT=[['today','I dag'],['1m','1 md.'],['ytd','I år'],['12m','1 år'],['all','Alt']];
 $('perBar').onclick=e=>{const b=e.target.closest('[data-per]');if(b){$('period').value=b.dataset.per;applyPeriod()}};
@@ -194,10 +194,10 @@ function renderOverblik(){
   const warn=!Object.keys(hist).length?'Kurshistorik mangler, så kursudviklingen undervurderes. Tryk «Opdater kurser» under Beholdning.':period.short&&!dailyOk()?'Daglige kurser er ikke hentet endnu. Tryk «Opdater kurser» under Beholdning én gang.':'';
   $('ovNote').innerHTML=warn?`<p class="note">${warn}</p>`:'';
   const d=ix&&ix.o-ix.r,since=ix&&ix.labs&&(ix.cut||ix.late||!periodOn)?` siden ${monthTxt(ix.labs[0])}`:'';
-  $('kpis').innerHTML=ocard('Markedsværdi',kr(value),'',`${new Set(holdings.map(h=>h.isin)).size} papirer på ${accounts.filter(a=>(acc[a.id]||{}).value>0).length} konti`)
-    +ocard('I dag',day?skr(day.gain):'–',day?cls(Math.round(day.gain)):'',day?sgn(day.twr)+' siden sidste lukkekurs':'')
-    +(period.label==='I dag'?ocard('Samlet afkast',skr(allT),cls(Math.round(allT)),allC?sgn(allT/allC)+' af anskaffelsen':''):ocard(periodOn?'Afkast, '+esc(period.label.toLowerCase()):'Samlet afkast',skr(total),cls(Math.round(total)),periodOn?(pr?sgn(pr.twr)+' tidsvægtet':''):cost?sgn(total/cost)+' af anskaffelsen':''))
-    +ocard('Mod verdensindeks',ix?`${Math.round(d*1000)>0?'+':''}${fmt(Math.round(d*1000)/10||0,1)} point`:'–',ix?cls(Math.round(d*1000)):'',ix?`Jer ${sgn(ix.o)}, indeks ${sgn(ix.r)}${since}`:'Ingen sammenlignelige kurser i perioden');
+  $('heroTop').innerHTML=`<div class="muted">Markedsværdi</div><div class="big">${kr(value)}</div><div class="muted">${new Set(holdings.map(h=>h.isin)).size} papirer på ${accounts.filter(a=>(acc[a.id]||{}).value>0).length} konti</div>`;
+  $('kpis').innerHTML=stat('I dag',day?skr(day.gain):'–',day?cls(Math.round(day.gain)):'',day?sgn(day.twr)+' siden sidste lukkekurs':'')
+    +(period.label==='I dag'?stat('Samlet afkast',skr(allT),cls(Math.round(allT)),allC?sgn(allT/allC)+' af anskaffelsen':''):stat(periodOn?'Afkast, '+esc(period.label.toLowerCase()):'Samlet afkast',skr(total),cls(Math.round(total)),periodOn?(pr?sgn(pr.twr)+' tidsvægtet':''):cost?sgn(total/cost)+' af anskaffelsen':''))
+    +stat('Mod verdensindeks',ix?`${Math.round(d*1000)>0?'+':''}${fmt(Math.round(d*1000)/10||0,1)} point`:'–',ix?cls(Math.round(d*1000)):'',ix?`Jer ${sgn(ix.o)}, indeks ${sgn(ix.r)}${since}`:'Ingen sammenlignelige kurser i perioden');
   $('periodNote').textContent=`Markedsværdi, positioner og anskaffelse er altid, som de ser ud nu. Samlet afkast er kursgevinst, realiseret gevinst og udbytte minus gebyrer og skat. Vælger du en periode, er afkastet ændringen i værdi (papirer og kontanter) minus indbetalinger, og procenten er tidsvægtet, så indbetalinger ikke tæller som afkast. Korte perioder måles på dagskurser fra sidste lukkekurs før perioden, kalenderår måned for måned. Verdensindekset er iShares Core MSCI World (IWDA) i kroner. For hele perioden starter sammenligningen, hvor appen har rigtige kurser for næsten alle papirer.`;
   // De vigtigste punkter fra handlingsplanen
   const rank={bad:0,warn:1},yr=new Date().getFullYear(),done=PS.done||{};
@@ -599,7 +599,7 @@ function cx(id,type,labels,datasets,opts={}){
   const pal=[cv('--accent'),'#f5b942','#5b9dff','#9be7cf','#ff8a5b','#b58cff','#6b778f','#ff6b9a','#0f8f6a'];
   datasets=datasets.map((d,i)=>{const c=pal[i%pal.length];return{borderColor:c,backgroundColor:d.colors||(type==='line'?c+'22':c),borderRadius:type==='bar'?8:0,tension:.25,pointRadius:0,borderWidth:type==='line'?2.2:0,maxBarThickness:46,...d}});
   charts[id]=new Chart($(id),{type,data:{labels,datasets},options:{maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
-    plugins:{legend:{display:datasets.length>1,position:'bottom',labels:{usePointStyle:true,boxWidth:8}},tooltip:{callbacks:{label:c=>{const v=c.chart.options.indexAxis==='y'?c.parsed.x:c.parsed.y;return (c.dataset.label?c.dataset.label+': ':'')+fmt(v)+' kr.'}}}},
+    plugins:{legend:{display:datasets.length>1,position:'bottom',labels:{usePointStyle:true,pointStyle:type==='line'?'line':'circle',boxWidth:8}},tooltip:{callbacks:{label:c=>{const v=c.chart.options.indexAxis==='y'?c.parsed.x:c.parsed.y;return (c.dataset.label?c.dataset.label+': ':'')+fmt(v)+' kr.'}}}},
     scales:{y:{border:{display:false},ticks:{callback:v=>fmt(v)}},x:{grid:{display:false},ticks:{maxTicksLimit:12}}},...opts}})}
 function aggSec(hs){const m={};hs.forEach(h=>{const k=h.isin;const o=m[k]||(m[k]={isin:k,name:h.name,qty:0,value:0,cost:0,gain:0});o.qty+=h.qty;o.value+=h.value;o.cost+=h.cost;o.gain+=h.gain});return Object.values(m)}
 const monthTxt=m=>new Date(m+'-15T12:00:00').toLocaleDateString('da-DK',{month:'short',year:'numeric'});
@@ -609,7 +609,10 @@ function valChart(R){
   let S=period.short&&dailyOk()?dailySeries(R,from):[],lab=s=>new Date(s.d+'T12:00:00').toLocaleDateString('da-DK',{day:'numeric',month:'short',...(period.from<isoDay(new Date(Date.now()-300*864e5))?{year:'2-digit'}:{})});
   if(S.length<2){lab=s=>monthTxt(s.m);S=R.series.filter(s=>inMonth(s.m));if(S.length<2){S=R.series.slice(-12);t='seneste 12 måneder'}}
   $('valTitle').textContent='Udvikling, '+t.toLowerCase();
-  cx('chVal','line',S.map(lab),[{label:'Markedsværdi',data:S.map(s=>Math.round(s.value))},{label:'Anskaffelsessum',data:S.map(s=>Math.round(s.cost))},{label:'Nettoindskud',data:S.map(s=>Math.round(s.netDep)),borderDash:[6,4]}])}
+  // Værdien er hovedlinjen med farvet flade under. De to andre er tynde, så de ikke konkurrerer med den.
+  const ac=cv('--accent'),fade=c=>{const a=c.chart.chartArea;if(!a)return'transparent';const g=c.chart.ctx.createLinearGradient(0,a.top,0,a.bottom);g.addColorStop(0,ac+'40');g.addColorStop(1,ac+'00');return g},thin={borderWidth:1.4,cubicInterpolationMode:'monotone'};
+  cx('chVal','line',S.map(lab),[{label:'Markedsværdi',data:S.map(s=>Math.round(s.value)),backgroundColor:fade,fill:'start',borderWidth:2.6,cubicInterpolationMode:'monotone'},{label:'Anskaffelsessum',data:S.map(s=>Math.round(s.cost)),...thin},{label:'Nettoindskud',data:S.map(s=>Math.round(s.netDep)),borderDash:[6,4],...thin,borderColor:cv('--muted')}],
+    {scales:{y:{border:{display:false},ticks:{callback:v=>fmt(v),maxTicksLimit:6}},x:{grid:{display:false},ticks:{maxTicksLimit:6,maxRotation:0,autoSkipPadding:14}}}})}
 function renderExtras(R,holdings){
   const av=accounts.filter(a=>(R.acc[a.id]||{}).value>0);chart('chAcc','doughnut',av.map(a=>a.name),av.map(a=>Math.round(R.acc[a.id].value)));
   const yr=o=>{const k=Object.keys(o).sort();return[k,k.map(y=>Math.round(o[y]))]};
