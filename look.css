@@ -1,0 +1,48 @@
+/* Løftet udseende: flader, lys, hovedtal og kompakte rækker. Indlæses efter style.css. */
+:root{--bg:#05070d;--frame:#020308;--side:transparent;--panel:#0b111d;--panel2:#111a2a;--line:rgba(148,170,215,.12);--bdr2:rgba(148,170,215,.24);--hover:rgba(148,170,215,.06);--chipbg:rgba(148,170,215,.12);--glow1:color-mix(in srgb,var(--accent) 15%,transparent);--glow2:rgba(91,120,255,.13);--edge:rgba(255,255,255,.07);--avL:.8;--avC:.12;--r:24px}
+:root[data-theme="light"]{--bg:#f3f5fa;--frame:#e6eaf3;--panel:#fff;--panel2:#fff;--line:rgba(40,60,110,.12);--bdr2:rgba(40,60,110,.24);--hover:rgba(40,60,110,.05);--chipbg:rgba(40,60,110,.08);--glow1:color-mix(in srgb,var(--accent) 20%,transparent);--glow2:rgba(91,120,255,.14);--edge:#fff;--avL:.5;--avC:.13}
+:root{--shadow-soft:0 1px 2px rgba(0,0,0,.3),0 14px 34px -12px rgba(0,0,0,.55);--shadow-btn:none}
+:root[data-theme="light"]{--shadow-soft:0 1px 2px rgba(30,45,80,.06),0 14px 34px -14px rgba(30,45,80,.2)}
+body{font-feature-settings:"cv11","ss03";-webkit-font-smoothing:antialiased}
+.shell{position:relative;isolation:isolate}
+.shell:before{content:"";position:absolute;inset:0 0 auto;height:min(720px,100%);z-index:-1;pointer-events:none;background:radial-gradient(55rem 26rem at 78% -8rem,var(--glow1),transparent 70%),radial-gradient(46rem 26rem at 8% -10rem,var(--glow2),transparent 70%)}
+.top{border-bottom-color:transparent}.hello{letter-spacing:-.035em;font-weight:650}h2{font-size:1.2rem;letter-spacing:-.02em}
+.box,.card{border-radius:var(--r);background:linear-gradient(180deg,var(--panel2),var(--panel) 60%);box-shadow:inset 0 1px 0 var(--edge),var(--shadow-soft)}
+.brand .mark{background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 75%,#fff),var(--accent))}
+#tabs button.active{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 22%,transparent)}
+button:not(.secondary):not(.danger):not([aria-pressed]){transition:filter .15s}
+:where(a,button,summary):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,select{border-color:var(--line)}
+/* Faneskift: indholdet glider roligt ind */
+@media(prefers-reduced-motion:no-preference){.panel.active{animation:ind .28s cubic-bezier(.2,.7,.2,1)}@keyframes ind{from{opacity:0;transform:translateY(8px)}}.lr .bar i:not(.ix){animation:vok .5s cubic-bezier(.2,.7,.2,1) backwards}@keyframes vok{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}.lr .bar i.dn{animation-name:vokned}@keyframes vokned{from{clip-path:inset(0 0 0 100%)}to{clip-path:inset(0)}}}
+/* Knapper i gruppe, også som links */
+.seg{background:var(--chipbg);border-color:transparent;border-radius:15px}.seg a{display:block;padding:.5rem 1rem;border-radius:11px;font-size:.88rem;font-weight:600;color:var(--muted);text-decoration:none;text-align:center}
+.seg button[aria-pressed=true],.seg a[aria-current]{background:var(--panel2);color:var(--ink);box-shadow:inset 0 1px 0 var(--edge),0 2px 8px rgba(0,0,0,.22)}
+/* Hovedtal med graf og en stribe nøgletal */
+.hero{padding:26px 28px 0;overflow:hidden;position:relative}.hero:before{content:"";position:absolute;inset:0 0 auto;height:190px;background:radial-gradient(30rem 12rem at 12% -2rem,var(--glow1),transparent 75%);pointer-events:none}
+.hero>*{position:relative}.ht{display:flex;gap:1rem 2rem;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}.ht .who{display:flex;gap:.8rem;align-items:center;color:inherit;text-decoration:none}.ht .who small{display:block;color:var(--muted);font-size:.82rem;margin-bottom:.1rem}.ht .who b{font-size:1.08rem;font-weight:600}
+.big{font-size:clamp(2.7rem,6vw,4rem);line-height:1.05;font-weight:650;letter-spacing:-.05em;font-variant-numeric:tabular-nums;margin:.9rem 0 .35rem}.big.word{font-size:clamp(1.7rem,4vw,2.5rem);letter-spacing:-.035em}
+.hero .chartbox{margin:1.2rem 0 1.1rem}
+.strip{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));margin:1.2rem -28px 0;border-top:1px solid var(--line)}.strip:empty{display:none}.xend{margin:.9rem 0 1.4rem}.tl .tn{line-height:1.35}.st{padding:16px 20px 18px;border-left:1px solid var(--line);min-width:0}.st:first-child{border-left:none;padding-left:28px}.st .l{color:var(--muted);font-size:.8rem}.st .v{font-size:1.4rem;font-weight:600;letter-spacing:-.025em;margin:.2rem 0 .1rem;font-variant-numeric:tabular-nums}.st .s{color:var(--muted);font-size:.78rem;line-height:1.35}
+.box.flat{padding:0;overflow:hidden}.flat .strip{margin:0;border-top:none}
+/* Agentens mærke */
+.av{--c:oklch(var(--avL) var(--avC) var(--h));flex:none;display:inline-grid;place-items:center;width:32px;height:32px;border-radius:10px;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 24%,transparent)}.av svg{width:58%;height:58%;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.av.xl{width:52px;height:52px;border-radius:16px}.av.sm{width:26px;height:26px;border-radius:8px}
+/* Én linje pr. handel, som kan foldes ud */
+.tl{border-bottom:1px solid var(--line)}.tl:last-child{border-bottom:none}.tl>summary{display:flex;align-items:center;gap:.75rem;min-height:52px;padding:.45rem .5rem;margin:0 -.5rem;border-radius:12px;cursor:pointer;list-style:none}.tl>summary::-webkit-details-marker{display:none}.tl>summary:hover{background:var(--hover)}
+.tl>summary:after{content:"";flex:none;width:7px;height:7px;margin:0 .2rem;border:solid var(--muted);border-width:0 1.6px 1.6px 0;transform:rotate(-45deg);transition:transform .15s}.tl[open]>summary:after{transform:rotate(45deg)}
+.tl .tn{flex:1 1 0;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tl[open] .tn{white-space:normal;overflow-wrap:anywhere}.tl .ta{flex:0 1 11rem;color:var(--muted);font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tl .tv,.tl .tg{flex:none;min-width:6.4rem;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.tl .tv{color:var(--tiptext)}.tl .tg{font-weight:600}
+.tx{padding:.2rem 0 1.1rem}.fx{display:grid;grid-template-columns:repeat(auto-fill,minmax(7.2rem,1fr));gap:.8rem 1rem;margin:0;padding:.9rem 1rem;border-radius:14px;background:var(--hover)}.fx dt{color:var(--muted);font-size:.75rem}.fx dd{margin:.1rem 0 0;font-variant-numeric:tabular-nums;font-size:.92rem}.fx small{display:block;color:var(--muted);font-size:.76rem}.tx p{margin:.8rem 0 0;line-height:1.55;color:var(--tiptext);font-size:.9rem;max-width:75ch}
+.day{display:flex;justify-content:space-between;margin:1.3rem 0 .2rem;font-size:.78rem;font-weight:600;color:var(--muted)}.day:first-child{margin-top:0}
+@media(max-width:860px){:root{--r:22px}
+ .top{padding-bottom:4px}.hello{font-size:1.75rem}.box h2{font-size:1.12rem}.box{padding:18px 16px}
+ .hero{padding:20px 18px 0}.strip{margin:1rem -18px 0}.st{padding:13px 10px 15px 14px}.st:first-child{padding-left:18px}.st .v{font-size:1.18rem}.st .l,.st .s{font-size:.74rem}
+ .hero .chartbox{margin:1rem 0 .6rem}
+ .strip.n4{grid-template-columns:1fr 1fr}.strip.n4 .st:nth-child(odd){border-left:none;padding-left:18px}.strip.n4 .st:nth-child(n+3){border-top:1px solid var(--line)}
+ .seg a{flex:1}.tl .ta{display:none}.tl>summary{gap:.6rem}.tl .tv,.tl .tg{min-width:0}.tl .tg:empty{display:none}.tl.sell .tv{display:none}.fx{grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem .6rem;padding:.85rem .8rem}
+ #mnav{left:12px;right:12px;padding:6px;border-radius:26px;background:color-mix(in srgb,var(--panel2) 88%,transparent);-webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6);border-color:var(--bdr2);box-shadow:inset 0 1px 0 var(--edge),0 12px 34px rgba(0,0,0,.45)}#mnav button{border-radius:20px;padding:8px 2px 7px;font-size:.68rem}
+}
+@media(min-width:861px){.mob{display:none}}
+/* Helt små telefoner: navnet får pladsen */
+@media(max-width:374px){.tl .av,.tl .tv:has(+.tg:not(:empty)){display:none}}
+/* Tegn i stedet for tomme firkanter ved råd og advarsler */
+.tip{border-radius:18px;background:var(--hover);border-color:var(--line)}.tip:before{content:"i";display:grid;place-items:center;width:32px;height:32px;border-radius:10px;border-color:transparent;font-weight:700;color:var(--blue)}.tip.ok:before{content:"✓";color:var(--pos)}.tip.warn:before{content:"!";color:var(--amber)}.tip.bad:before{content:"!";color:var(--neg)}

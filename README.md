@@ -4,8 +4,8 @@ Aktie command center – aktier.bronimo.dk (GitHub Pages, ingen build)
 - `calc.js`: alle beregninger, uden DOM og netværk. `app.js`: visning og data. `store.js`: lokal kopi af data.
 - `agenter.html` + `agenter.js`: egen side til papirhandel og agenter. `paper.js`: agenternes regler og regnskab. `orders.js`: grænser for rigtige ordrer.
 - Lukkekursen for dagen før er ofte tom hos Yahoo om morgenen. `aktie-paper-cron/bars.js` udfylder den fra seneste kurs, og en ny dag tæller først, når mindst halvdelen af aktielisten har kurser (`ready`/`paperReady`).
-- `exam.js`: faste krav til agenterne (fanen Eksamen, `#exam`), kun på kurser fra live-datoen. Tabellen `aktie_forsoeg` er loggen over alle forsøg. Appen kan kun tilføje. Ændres en regel, så tilføj en række med `nulstiller=true`, så eksamen begynder forfra.
-- Agentsidens faner: Overblik (`#paper`), én side pr. agent (`#agent/<navn>`), Handler (`#trades`), Eksamen, Råd (`#advice`) og Indstillinger (`#rules`). Alle agenter starter på live-datoen med startkapitalen og ingen aktier (`paperLive`). Afprøvningen på gamle kurser er et helt adskilt forløb, der slutter dagen før (`paperTrial`).
+- `exam.js`: faste krav til agenterne (siden Eksamen, `#exam`), kun på kurser fra live-datoen. Tabellen `aktie_forsoeg` er loggen over alle forsøg. Appen kan kun tilføje. Ændres en regel, så tilføj en række med `nulstiller=true`, så eksamen begynder forfra.
+- Agentsidens faner: Overblik (`#paper`), én side pr. agent (`#agent/<navn>`), Handler (`#trades`), Råd (`#advice`) og Indstillinger (`#rules`). Eksamen (`#exam`) ligger under Agenter. Alle agenter starter på live-datoen med startkapitalen og ingen aktier (`paperLive`). Afprøvningen på gamle kurser er et helt adskilt forløb, der slutter dagen før (`paperTrial`).
 - Papirhandelens aktier ligger i tabellen `aktie_paper_universe` (kurser og udbytter i DKK, skrevet forfra hver nat af `aktie-paper-cron`, verify_jwt=false).
   Kolonnen `regnskab` er næste regnskabsdato fra Yahoo.
 - `aktie_paper_log` gemmer regelagenternes handler dag for dag fra live-start. Appen kan kun tilføje. Hæv `PAPER_VERSION` i `paper.js`, når en regel ændres.
@@ -15,6 +15,7 @@ Aktie command center – aktier.bronimo.dk (GitHub Pages, ingen build)
 - Forsiden (`renderOverblik`): nøgletal, det vigtigste fra handlingsplanen, største positioner, konti mod verdensindekset og udvikling. Periodeknapperne styrer den samme vælger som øverst.
 - «Inden nytår» (`renderYearEnd`) vises øverst på forsiden i november og december. Punkterne kommer fra `actionItems` (feltet `due`) og fjernes fra «Kræver opmærksomhed». Fristerne står i `YEAR_END` i `calc.js` og skal slås op hvert år.
 - `calc.js`, `placement.js` og `style.css` deles af de to sider.
+- `look.css`: det løftede udseende (hovedtal, nøgletalsstribe, agentmærker og foldbare rækker). Indlæses efter `style.css`, foreløbig kun på agentsiden. Handler, ordrer og positioner tegnes alle af `line()` i `agenter.js`.
 - `vendor/`: supabase-js og Chart.js med fast version. Skift filnavn i `index.html` og `sw.js` ved opdatering.
 - `supabase/`: edge-funktioner og migrationer. De udrulles særskilt; merge udruller kun hjemmesiden.
   `aktie-prices-cron`, `aktie-paper-cron` og `aktie-papirer` udrulles med verify_jwt=false, de andre med true.
