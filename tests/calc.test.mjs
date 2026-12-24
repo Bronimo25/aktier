@@ -97,3 +97,14 @@ test('indeks: en portefølje, der kun ejer indekset, følger indekset', () => {
   assert.ok(Math.abs(x.o - 0.21) < 1e-3 && Math.abs(x.r - 0.21) < 1e-3, JSON.stringify([x.o, x.r]));
   assert.equal(run("indexPath(compute().series,'findes-ikke').why"), 'hist');
 });
+
+test('frister ved årsskiftet: dage tilbage, overskredet og ukendt år', () => {
+  const run = app({});
+  const d = (k, t) => run(`deadline('${k}',new Date('${t}'))`);
+  assert.equal(d('ald', '2026-12-24T22:00').days, 6);
+  assert.equal(d('ald', '2026-12-30T15:59').past, false);
+  assert.equal(d('ald', '2026-12-30T16:01').past, true);
+  assert.equal(d('salg', '2026-12-30T16:01').past, false);
+  assert.equal(d('salg', '2026-12-31T09:00').past, true);
+  assert.equal(d('salg', '2027-12-01T09:00'), null);
+});

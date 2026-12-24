@@ -213,5 +213,16 @@ let rules={};
 const groupRules=rows=>{const m={};rows.forEach(r=>(m[r.key]=m[r.key]||[]).push(r));Object.values(m).forEach(l=>l.sort((a,b)=>a.year-b.year));return m};
 const RR=(k,yr=new Date().getFullYear())=>{const l=rules[k];if(!l||!l.length)return null;return[...l].reverse().find(r=>+r.year<=yr)||l[0]};
 const RV=(k,yr)=>{const r=RR(k,yr);return r&&isFinite(+r.value)?+r.value:DEF_RULES[k]};
+/* Frister ved årsskiftet, slået op ét år ad gangen. Mangler året, siger appen det i stedet for at gætte.
+   ald: penge skal stå på pensionsdepotet hos Nordnet. salg: sidste dag, der er sikker på de børser, der står i teksten. */
+const YEAR_END={2026:{checked:'2026-12-24',
+  ald:{at:'2026-12-30T16:00',src:'https://www.nordnet.dk/kampagner/arsskiftet',srcName:'Nordnets datoer ved årsskiftet',
+    text:'Pengene skal stå på pensionsdepotet hos Nordnet senest onsdag 30. december kl. 16.00 for at tælle i 2026. Det gælder både fra en anden bank og fra et aktiedepot hos Nordnet. Nordnet skriver fristen for pensionsdepoter under ét og nævner ikke aldersopsparing for sig, så overfør gerne før.'},
+  salg:{at:'2026-12-30',src:'https://www.nasdaq.com/european-market-activity/trading-hours',srcName:'Nasdaqs lukkedage',
+    text:'Handelsdagen afgør skatteåret, ikke dagen, hvor pengene afregnes. København har åbent 28.-30. december og lukket 31. december. Stockholm har kort dag 30. december, og Xetra i Frankfurt lukker kl. 14 den dag. USA har åbent også 31. december ifølge flere kalendere, men det er ikke bekræftet hos børsen selv. Andre børser er ikke tjekket.'}}};
+/* Fristen for 'ald' eller 'salg' set fra now: days er hele dage tilbage, past når den er overskredet. null = ikke slået op for året. */
+function deadline(kind,now=new Date()){const x=(YEAR_END[now.getFullYear()]||{})[kind];if(!x)return null;
+  const day=x.at.slice(0,10),end=new Date(x.at.length>10?x.at:day+'T23:59:59');
+  return{...x,day,time:x.at.slice(11),days:Math.round((Date.parse(day)-Date.parse(isoDay(now)))/864e5),past:now>end}}
 const pc=v=>String(v).replace('.',',');
 const accType=id=>(accounts.find(a=>a.id===id)||{}).account_type;

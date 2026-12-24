@@ -201,10 +201,11 @@ function renderOverblik(){
   $('periodNote').textContent=`Markedsværdi, positioner og anskaffelse er altid, som de ser ud nu. Samlet afkast er kursgevinst, realiseret gevinst og udbytte minus gebyrer og skat. Vælger du en periode, er afkastet ændringen i værdi (papirer og kontanter) minus indbetalinger, og procenten er tidsvægtet, så indbetalinger ikke tæller som afkast. Korte perioder måles på dagskurser fra sidste lukkekurs før perioden, kalenderår måned for måned. Verdensindekset er iShares Core MSCI World (IWDA) i kroner. For hele perioden starter sammenligningen, hvor appen har rigtige kurser for næsten alle papirer.`;
   // De vigtigste punkter fra handlingsplanen
   const rank={bad:0,warn:1},yr=new Date().getFullYear(),done=PS.done||{};
-  const it=txs.length?actionItems().filter(i=>(i.sev==='bad'||i.sev==='warn')&&!done[yr+':'+i.key]).sort((a,b)=>rank[a.sev]-rank[b.sev]):[];
+  const all=txs.length?actionItems():[],inYE=renderYearEnd(all);
+  const it=all.filter(i=>!inYE.has(i.key)).filter(i=>(i.sev==='bad'||i.sev==='warn')&&!done[yr+':'+i.key]).sort((a,b)=>rank[a.sev]-rank[b.sev]);
   $('attN').textContent=it.length?it.length+(it.length===1?' åben':' åbne'):'alt ok';$('attN').className='chip '+(it.length?'amb':'');
   const open=new Set([...document.querySelectorAll('.att[open]')].map(x=>x.dataset.k));
-  $('attention').innerHTML=(it.length?it.slice(0,5).map(i=>`<details class="att" data-k="${esc(i.key)}"${open.has(i.key)?' open':''}><summary><span class="chip ${i.sev==='bad'?'neg':'amb'}">${i.sev==='bad'?'Vigtigt':'Husk'}</span><span>${esc(i.title)}</span></summary><div>${i.body}</div></details>`).join(''):'<p class="muted">Intet haster lige nu.</p>')
+  $('attention').innerHTML=(it.length?it.slice(0,5).map(i=>`<details class="att" data-k="${esc(i.key)}"${open.has(i.key)?' open':''}><summary><span class="chip ${i.sev==='bad'?'neg':'amb'}">${i.sev==='bad'?'Vigtigt':'Husk'}</span><span>${esc(i.title)}</span></summary><div>${i.body}</div></details>`).join(''):`<p class="muted">Intet ${inYE.size?'andet ':''}haster lige nu.</p>`)
     +`<a class="more" href="#handling">${it.length>5?`Se alle ${it.length} i handlingsplanen`:'Se handlingsplanen'} →</a> &nbsp; <a class="more" href="#skat">Placering af papirer →</a>`;
   // Største positioner: andel af det hele og kursændring i perioden (eller gevinst siden køb)
   const ps=aggSec(holdings).sort((a,b)=>b.value-a.value),live=period.from&&!period.to;
@@ -219,6 +220,22 @@ function renderOverblik(){
     +(periodOn?'':fact('Samlet afkast',skr(total),cls(total),'sum'))+fact('Anskaffelsessum'+(periodOn?' lige nu':''),kr(cost))+fact('Nettoindskud'+p,kr(sumAcc(R,'deposits')-sumAcc(R,'withdrawals')));
   const ys=Object.keys(F.divByYear).sort();chart('chDiv','bar',ys,ys.map(y=>Math.round(F.divByYear[y])));
   if($('divBox').open)renderDiv();if($('moreCharts').open)renderExtras(R,holdings)}
+/* «Inden nytår»: november og december. Returnerer de punkter, boksen viser, så de ikke også står under «Kræver opmærksomhed». */
+const dueChip=d=>!d?['mut','Ukendt frist']:d.past?['mut','For sent']:d.days===0?['neg','I dag']:d.days===1?['neg','I morgen']:[d.days<=7?'amb':'mut',`${d.days} dage`];
+function renderYearEnd(all){
+  const now=new Date(),yr=now.getFullYear(),box=$('yeBox'),its=all.filter(i=>i.due);
+  box.hidden=now.getMonth()<10||!all.length;if(box.hidden)return new Set();
+  const done=PS.done||{},isDone=i=>!!done[yr+':'+i.key],open=new Set([...box.querySelectorAll('.att[open]')].map(x=>x.dataset.k));
+  const left=its.filter(i=>!isDone(i)&&!(deadline(i.due)||{}).past).length;
+  $('yeN').textContent=left?left+' at nå':'intet at nå';$('yeN').className='chip '+(left?'amb':'');
+  const none=[['ald','Ingen plads tilbage på aldersopsparingerne i år.'],['salg','Ingen tab at modregne i årets gevinst lige nu.']].filter(([k])=>!its.some(i=>i.due===k));
+  const last=txs.reduce((m,t)=>(t.booking_date||'')>m?t.booking_date:m,'');
+  $('yeOut').innerHTML=its.sort((a,b)=>isDone(a)-isDone(b)).map(i=>{const d=deadline(i.due),[c,l]=isDone(i)?['','Klaret']:dueChip(d);
+    return`<details class="att${isDone(i)?' done':''}" data-k="${esc(i.key)}"${open.has(i.key)?' open':''}><summary><span class="chip ${c}">${l}</span><span>${esc(d&&d.past?i.title.replace('kan stadig indbetales','blev ikke brugt').replace('kan modregnes','blev ikke modregnet'):i.title)}<small>${d?(d.past?'Fristen var ':i.due==='ald'?'På kontoen senest ':'Sælg senest ')+dueDay(d):`Fristen for ${yr} er ikke slået op`}</small></span></summary><div>${i.body}${i.why?`<p>${i.why}</p>`:''}<button type="button" class="secondary" data-yedone="${esc(yr+':'+i.key)}">${isDone(i)?'Fortryd klaret':'Markér som klaret'}</button></div></details>`}).join('')
+    +none.map(x=>`<p class="muted">${x[1]}</p>`).join('')
+    +`<p class="muted">Bygger på transaktioner til og med ${new Date(last+'T12:00:00').toLocaleDateString('da-DK',{day:'numeric',month:'long'})}. Har du indbetalt eller solgt siden, så importér først.</p>`;
+  return new Set(its.map(i=>i.key))}
+$('yeOut').onclick=e=>{const b=e.target.closest('[data-yedone]');if(!b)return;PS.done=PS.done||{};PS.done[b.dataset.yedone]=!PS.done[b.dataset.yedone];savePS('done');renderOverblik()};
 /* Én linje pr. konto: søjlen er afkastet i procent fra nul, stregen er verdensindekset, kurven er optjent afkast i kroner */
 function renderAccBoard(R,periodOn,ix){
   const L=accounts.map(a=>{const x=R.acc[a.id]||{},S=compute({acc:a.id}),v=x.value||0,c=x.cost||0,pr=periodOn?periodReturn(S.series,S):null;
@@ -371,22 +388,25 @@ document.addEventListener('change',e=>{if(e.target.id==='taxYear'){taxYear=+e.ta
 const median=a=>{const b=a.slice().sort((x,y)=>x-y);return b.length?b[Math.floor(b.length/2)]:0};
 const isTrade=t=>{const k=typ(t.tx_type,t.note);return k==='buy'||k==='sell'};
 const aktTaxOf=b=>b>0?(RV('aktie_sats_lav')/100)*Math.min(b,RV('aktie_progression'))+(RV('aktie_sats_hoj')/100)*Math.max(0,b-RV('aktie_progression')):0;
+const dueDay=d=>new Date(d.day+'T12:00:00').toLocaleDateString('da-DK',{weekday:'long',day:'numeric',month:'long'})+(d.time?' kl. '+d.time.replace(':','.'):'');
+const dueSrc=d=>` <a href="${d.src}" target="_blank" rel="noopener">Kilde: ${d.srcName}</a>.`;
+const dueText=(kind,yr)=>{const d=deadline(kind);return d?d.text+dueSrc(d):`Fristen for ${yr} er ikke slået op endnu. Tjek den hos Nordnet.`};
 function actionItems(){
   const yr=new Date().getFullYear(),L=taxEstimate(yr),hs=compute().holdings,items=[];
-  const I=(key,sev,title,body,why)=>items.push({key,sev,title,body,why});
+  const I=(key,sev,title,body,why,due)=>items.push({key,sev,title,body,why,due});
   const ownerOf=n=>L.find(o=>o.name===n);
   accounts.forEach(a=>{const li=loftInfo(a);if(!li)return;
     if(a.account_type==='aktiesparekonto'){
       if(li.rem<0&&li.net>0)I('ask-over-'+a.id,'bad',`${a.name}: over indskudsloftet`,`Indskud er ca. ${kr(-li.rem)} over loftet på ${kr(li.loft)}. Har du ikke indskudt i år, er det kun kursstigninger, og så er der intet at gøre.`,'Kontoen må gerne vokse over loftet af sig selv, men så kan du ikke indskyde mere. Er der indskudt for meget, medfører det afgift. Tallet er beregnet ud fra kontoens værdi ved årsskiftet og årets importerede indskud, så verificér det hos Nordnet.');
       else if(li.rem>0&&!a.child){const nx=loftNext(a);I('ask-room-'+a.id,'ok',`${a.name}: plads til ${kr(li.rem)} under loftet`,`Afkast på aktiesparekonto beskattes med ${pc(RV('ask_sats'))} % mod ${RV('aktie_sats_lav')}/${RV('aktie_sats_hoj')} % på frie midler. Plads, der ikke bruges, er en mulighed, du ikke udnytter. Pladsen regnes af kontoens værdi ved årsskiftet, så stiger kontoen, er der mindre plads til næste år.${nx?` I ${nx.year} er loftet ${kr(nx.loft)}, og med dagens værdi bliver der ca. ${kr(Math.max(0,nx.rem))} at indskyde for.`:''}`,'Du kan ikke flytte papirer fra frie midler ind på en aktiesparekonto uden at sælge dem (og betale skat af en eventuel gevinst). Ny opsparing kan i stedet gå direkte ind på kontoen.')}}
-    else if(a.account_type==='aldersopsparing'&&li.rem>0)I('ald-'+a.id,'warn',`${a.name}: ${kr(li.rem)} kan stadig indbetales i ${yr}`,`Årsloftet er ${kr(li.loft)}${a.near_pension?'':' (højere loft gælder, hvis der er højst 7 år til folkepension; sæt det under «Konti & værdipapirer»)'}. Indbetalinger skal være på kontoen senest 31. december for at tælle for ${yr}.`,'Ifølge Skat gælder loftet pr. år, og for meget indbetalt giver afgift (20 % ved mere end 7 år til folkepension, 40 % ved højst 7 år). Pension udbetales skattefrit, men pengene er bundet. Beslut ud fra din egen økonomi, ikke kun skatten.')});
+    else if(a.account_type==='aldersopsparing'&&li.rem>0)I('ald-'+a.id,'warn',`${a.name}: ${kr(li.rem)} kan stadig indbetales i ${yr}`,`Årsloftet er ${kr(li.loft)}${a.near_pension?'':' (højere loft gælder, hvis der er højst 7 år til folkepension; sæt det under «Konti & værdipapirer»)'}. ${dueText('ald',yr)}`,'Ifølge Skat gælder loftet pr. år, og for meget indbetalt giver afgift (20 % ved mere end 7 år til folkepension, 40 % ved højst 7 år). Pension udbetales skattefrit, men pengene er bundet. Beslut ud fra din egen økonomi, ikke kun skatten.','ald')});
   if(RV('ratepension_loft'))I('rate','','Ratepension: tjek dit fradrag',`Fradragsloftet for ratepension er ${kr(RV('ratepension_loft'))} i ${yr} (privat og via arbejdsgiver samlet). Appen kender ikke dine pensionsindbetalinger uden for Nordnet.`,'Indbetalinger til ratepension giver fradrag i personlig indkomst. Tjek, om du har brugt dit fradrag, hos din pensionsudbyder og på skat.dk.');
   /* Tabshøst */
   L.filter(o=>!o.child).forEach(o=>{
     const cand=hs.filter(h=>h.sec.kind==='aktie'&&accType(h.account_id)==='frie_midler'&&(accounts.find(a=>a.id===h.account_id)||{}).owner===o.name&&h.gain<-200&&h.value>1).sort((a,b)=>a.gain-b.gain);
     const loss=-cand.reduce((s,h)=>s+h.gain,0),base=Math.max(0,o.akt);
     if(cand.length&&base>0){const use=Math.min(loss,base),save=aktTaxOf(base)-aktTaxOf(base-use);
-      I('tab-'+o.name,'warn',`${o.name}: tab kan modregnes i årets gevinst (op til ca. ${kr(save)} i sparet skat)`,`Du har ca. ${kr(base)} i aktieindkomst i år og urealiserede tab på ca. ${kr(loss)} i aktier på frie midler. Største tab: ${cand.slice(0,4).map(h=>esc(h.name)+' '+kr(h.gain)).join(', ')}.`,'Realiserede tab på aktier kan modregnes i gevinster og udbytte (aktieindkomst), og underskud kan fremføres. Salget skal ske i ugen før 31/12 for at tælle i år. Det forudsætter, at du reelt ønsker at sælge. Tjek reglerne for tab og kurtage først, og husk at ETF\'er på lager allerede er beskattet løbende.')}
+      I('tab-'+o.name,'warn',`${o.name}: tab kan modregnes i årets gevinst (op til ca. ${kr(save)} i sparet skat)`,`Du har ca. ${kr(base)} i aktieindkomst i år og urealiserede tab på ca. ${kr(loss)} i aktier på frie midler. Største tab: ${cand.slice(0,4).map(h=>esc(h.name)+' '+kr(h.gain)).join(', ')} ${dueText('salg',yr)}`,'Realiserede tab på aktier kan modregnes i gevinster og udbytte (aktieindkomst), og underskud kan fremføres. Det forudsætter, at du reelt ønsker at sælge. Tjek reglerne for tab og kurtage først, og husk at ETF\'er på lager allerede er beskattet løbende.','salg')}
     else if(cand.length)I('tab2-'+o.name,'','Urealiserede tab, men ingen gevinst at modregne i',`${o.name} har urealiserede tab på ca. ${kr(loss)}, men ingen positiv aktieindkomst i år at modregne i. Et realiseret tab kan dog fremføres til senere år.`,'Underskud i aktieindkomst kan fremføres og modregnes i senere års gevinster (og for ægtefæller i den andens). Det er et skattemæssigt gode, men ikke et mål i sig selv.')});
   /* Odico/konkurs */
   hs.filter(h=>h.sec.kind==='aktie'&&h.noPrice===false&&h.price===0&&h.value===0&&h.cost>0).forEach(h=>I('konkurs-'+h.isin,'warn',`${h.name}: tab i konkursramt aktie`,`Anskaffelsessum ${kr(h.cost)} står uden værdi. Tabet kan typisk først fradrages, når aktien er afnoteret eller konkursboet afsluttet, og fradraget er et tab på aktier, som kun kan bruges mod aktieindkomst.`,'Reglerne for, hvornår et tab er "realiseret" ved konkurs, er særlige. Spørg Nordnet eller Skat, før du regner med fradraget i år.'));
@@ -402,7 +422,7 @@ function actionItems(){
   if(bad)I('plac','bad',`${bad} fejlplaceringer af ETF'er/fonde`,'Se placeringstjekket på fanen Skat & konti for detaljer og begrundelse.','Flytning kræver typisk salg og kan udløse skat. Vurder gevinst og omkostninger først (brug «Hvad nu hvis» nedenfor).');
   const miss=[...new Set(hs.filter(h=>!h.sec.kind||!h.sec.region||((h.sec.kind==='etf'||h.sec.kind==='fond')&&!h.sec.skattekategori)).map(h=>h.isin))].length;
   if(miss)I('data','','Udfyld manglende oplysninger',`${miss} papirer mangler type, region eller positivliste-status. Det gør skat, placering og rebalancering mindre præcis.`,'Udfyldes under «Konti & værdipapirer».');
-  I('dato','','Handler og indbetalinger skal ligge i tide',`Der er ${Math.max(0,Math.ceil((new Date(yr,11,31)-new Date())/864e5))} dage til 31. december. Tjek sidste handelsdag og afregning hos Nordnet, og indbetal ikke i sidste øjeblik.`,'Appen kender ikke børsernes åbningstider eller Nordnets cutoff. Planlæg med margin.');
+  I('dato','','Handler og indbetalinger skal ligge i tide',`Der er ${Math.max(0,Math.ceil((new Date(yr,11,31)-new Date())/864e5))} dage til 31. december. ${deadline('salg')?`Sælg senest ${dueDay(deadline('salg'))}, og indbetal til aldersopsparing senest ${dueDay(deadline('ald'))}.`:'Tjek sidste handelsdag og Nordnets frister.'}`,'Fristerne slås op én gang om året. Planlæg med margin.');
   return items}
 function renderAct(){
   const yr=new Date().getFullYear(),items=actionItems();PS.done=PS.done||{};
