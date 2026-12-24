@@ -46,3 +46,5 @@ function examFrom(agent,live,log,aiLog){let d=live;const R=aiLog?null:EXAM_RULES
   for(const r of log)if(r.nulstiller&&r.d>d&&(r.agent===agent||(!r.agent&&R)))d=r.d;
   let m=null;for(const l of aiLog||[]){if(!l.model||!l.syn)continue;if(m&&l.model!==m&&l.d>d)d=l.d;m=l.model}
   return d}
+/* Loggen samlet: forsøg af samme slags med samme udfald fra samme dag bliver én gruppe, nyeste først */
+function trialGroups(log){const G=new Map;for(const t of[...log].reverse()){const k=[t.d,t.slags,t.udfald].join('|');G.has(k)?G.get(k).push(t):G.set(k,[t])}return[...G.values()].sort((a,b)=>a[0].d<b[0].d?1:a[0].d>b[0].d?-1:0)}

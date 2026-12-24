@@ -57,3 +57,9 @@ test('regelagent: gennemregninger springes over, så længe det er for tidligt',
 test('dobbelte omkostninger holder sig inden for det, indstillingerne tillader', () => {
   const d = plain(f('paperCfg')(f('examDouble')(f('paperCfg')({ fee: 4, minFee: 300 })))); assert.equal(d.fee, 5); assert.equal(d.minFee, 500); assert.equal(d.fx, 0.5);
 });
+test('loggen samler ens forsøg fra samme dag, nyeste dag først', () => {
+  const t = (d, slags, udfald, titel) => ({ d, slags, udfald, titel });
+  const G = plain(f('trialGroups')([t('2026-12-23', 'regel', 'beholdt', 'a'), t('2026-12-22', 'agent', 'maales', 'b'), t('2026-12-22', 'agent', 'maales', 'c'), t('2026-12-22', 'ide', 'droppet', 'd'), t('2026-12-22', 'ide', 'ide', 'e')]));
+  assert.deepEqual(G.map((g) => g.map((x) => x.titel)), [['a'], ['e'], ['d'], ['c', 'b']]);
+  assert.deepEqual(plain(f('trialGroups')([])), []);
+});

@@ -6,12 +6,13 @@
 <script src="bronimo-settings.js" data-default-theme="dark"></script>
 <title>Aktie command center</title>
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#060a14">
+<meta name="theme-color" content="#05070d">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="look.css">
 </head>
 <body>
 <div id="auth" class="wait"><div class="box" id="loginCard">
@@ -48,13 +49,12 @@
   <div class="hd"><div><h1 class="hello" id="hello">Goddag</h1><p class="sub" id="status">Henter data…</p></div><div id="perBar"></div></div>
   <div id="ovNote"></div>
   <div class="box" id="yeBox" hidden><h2>Inden nytår <span class="chip amb" id="yeN"></span></h2><div id="yeOut"></div></div>
-  <div class="cards" id="kpis"></div>
+  <section class="box hero"><div id="heroTop"></div><p class="muted vt" id="valTitle"></p><div class="chartbox" style="height:300px"><canvas id="chVal"></canvas></div><div class="strip rows" id="kpis"></div></section>
   <div class="grid2">
     <div class="box"><h2>Kræver opmærksomhed <span class="chip amb" id="attN"></span></h2><div id="attention"></div></div>
     <div class="box"><h2>Største positioner</h2><div id="topPos"></div></div>
   </div>
   <div class="box"><h2>Konti</h2><div id="accBoard"></div><p class="muted" id="accNote"></p></div>
-  <div class="box"><h2 id="valTitle">Udvikling</h2><div class="chartbox" style="height:320px"><canvas id="chVal"></canvas></div></div>
   <div class="grid2">
     <div class="box"><h2 id="factsTitle">Sådan er afkastet sat sammen</h2><div id="facts"></div></div>
     <div class="box"><h2>Udbytter pr. år</h2><div class="chartbox"><canvas id="chDiv"></canvas></div></div>
