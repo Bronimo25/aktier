@@ -27,6 +27,12 @@
 .sw{display:flex;gap:.8rem 1.2rem;align-items:center;flex-wrap:wrap;padding:.6rem 0}.sw>div{flex:1 1 16rem}
 .pick{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-bottom:1.4rem;padding:2px}.pick a{flex:none;padding:.5rem .85rem;border:1px solid var(--line);border-radius:999px;color:var(--navtxt);text-decoration:none;font-size:.86rem}.pick a.on{background:var(--accent-soft);color:var(--pos);border-color:transparent;font-weight:600}
 .tt td{vertical-align:top}.tt small{display:block;margin-top:.2rem;font-size:.78rem;font-weight:400;color:var(--muted)}.tt .hd1 .e1{align-items:center}.tt details{margin-top:.3rem;font-size:.85rem;line-height:1.5;color:var(--tiptext);max-width:60ch}.tt summary{cursor:pointer;color:var(--pos);font-size:.8rem}
+/* Eksamen */
+.xa{border-bottom:1px solid var(--line)}.xa:last-child{border-bottom:none}.xa>summary{cursor:pointer;list-style:none;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(8rem,1.4fr) auto;gap:.5rem 1.2rem;align-items:center;padding:.95rem 0}.xa>summary::-webkit-details-marker{display:none}.xa>summary b{font-weight:600}.xa>summary b:before{content:"▸";display:inline-block;margin-right:.5rem;color:var(--muted);transition:transform .15s}.xa[open]>summary b:before{transform:rotate(90deg)}
+.xp{display:flex;flex-direction:column;gap:.3rem;font-size:.8rem;color:var(--muted)}.xp .wb{margin:0}
+.xg{list-style:none;margin:0 0 1rem;padding:0}.xg li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.15rem 1rem;padding:.55rem 0 .55rem 1.2rem;font-size:.9rem;align-items:baseline}.xg small{grid-column:1/-1;color:var(--muted);font-size:.82rem;line-height:1.45}
+#xForm{display:grid;gap:.8rem;padding:.6rem 0}.wide{display:flex;flex-direction:column;gap:.3rem;font-size:.85rem;color:var(--muted)}#xForm textarea{width:100%;box-sizing:border-box;font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:12px;padding:.6rem .8rem}#xTitle{width:min(22rem,100%)}#xWhy p{margin:0 0 .8rem;max-width:80ch;line-height:1.55}
+@media(max-width:560px){.xa>summary{grid-template-columns:minmax(0,1fr) auto}.xa .xp{grid-column:1/-1;order:3}.xg li{padding-left:0}#mnav button{font-size:.62rem}#mnav [data-t=rules]{flex:1.3}}
 @media(min-width:861px){#mnav{display:none}}
 @media(max-width:860px){.fields label{flex:1 1 calc(50% - .5rem);min-width:0}.fields input,.fields select{width:100%}
  .box .tt,.tt tbody{display:block;overflow:visible}.tt .th{display:none}.tt tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem .8rem;padding:.9rem 0;border-bottom:1px solid var(--line)}.tt tr:last-child{border-bottom:none}.tt td{padding:0;border:none;text-align:left;font-size:.88rem;white-space:normal}.box .tt td:first-child{position:static;background:none;grid-column:1/-1}.tt td[data-l]:before{content:attr(data-l);display:block;font-size:.72rem;color:var(--muted)}
@@ -45,6 +51,7 @@
 <button data-t="paper"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg><span>Overblik</span></button>
 <button data-t="agent"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4M9 13v1M15 13v1"/></svg><span>Agenter</span></button>
 <button data-t="trades"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v15M7 4L4 7M7 4l3 3M17 20V5M17 20l-3-3M17 20l3-3"/></svg><span>Handler</span></button>
+<button data-t="exam"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4V3h6v1M8.5 11l1.5 1.5 2.5-2.5M8.5 16.5h7M14.5 11.5h1"/></svg><span>Eksamen</span></button>
 <button data-t="advice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Råd</span></button>
 <button data-t="rules"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Indstillinger</span></button>
 </div>
@@ -89,6 +96,19 @@
   <p class="muted">Alle kurser er lukkekurser omregnet til kroner, også for udenlandske aktier. Købskursen er gennemsnittet, hvis agenten har købt ad flere gange. Agenterne kan købe dele af en aktie. Resultat og gevinst er efter omkostninger.</p>
 </div>
 
+<div class="panel" id="p-exam">
+  <h1 class="hello">Eksamen</h1><p class="sub">Hvad en agent skal bevise med falske penge, før I overvejer at følge dens forslag</p>
+  <div class="cards" id="xKpis"></div>
+  <div class="box"><h2>Kravene</h2><div id="xNote"></div><div id="xList"></div></div>
+  <details class="box fold"><summary><h2>Hvorfor netop de krav?</h2></summary><div class="muted" id="xWhy"></div></details>
+  <div class="box"><h2>Øvelse på gamle kurser</h2><p class="muted">Tæller ikke med i eksamen. Reglerne prøves på tiden før start. Tallene ser for gode ud, fordi aktierne er valgt i dag. En regel, der ikke engang klarer sig her, er et dårligt tegn. AI-agenterne er ikke med, for en AI kan kende de gamle kurser i forvejen.</p><div id="xOld"></div></div>
+  <div class="box"><h2>Log over forsøg</h2><p class="muted">Alt, der er prøvet eller fravalgt, også det, der ikke virkede. Jo flere forsøg, desto lettere er det at finde noget, der kun ser godt ud ved et tilfælde. Rækker kan ikke rettes eller slettes.</p>
+    <div id="xLog"></div>
+    <details class="rest"><summary>Tilføj idé eller forsøg</summary><form id="xForm"><div class="row fields"><label>Titel <input id="xTitle" maxlength="200" required></label>
+      <label>Udfald <select id="xOut"><option value="ide">Idé, ikke prøvet</option><option value="fejlet">Prøvet, virkede ikke</option><option value="beholdt">Prøvet og beholdt</option><option value="droppet">Droppet uden at prøve</option></select></label></div>
+      <label class="wide">Hvad skete der? <textarea id="xText" rows="3" maxlength="2000"></textarea></label><div class="row"><button type="submit">Gem i loggen</button></div></form></details></div>
+</div>
+
 <div class="panel" id="p-advice">
   <h1 class="hello">Råd</h1><p class="sub">To agenter ser på jeres rigtige beholdninger. De handler ikke.</p>
   <div class="box"><h2>Risiko-vagt</h2><div id="aRisk"></div></div>
@@ -130,6 +150,7 @@
 <script src="placement.js"></script>
 <script src="orders.js"></script>
 <script src="paper.js"></script>
+<script src="exam.js"></script>
 <script src="agenter.js"></script>
 </body>
 </html>
