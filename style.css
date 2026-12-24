@@ -158,3 +158,9 @@ a.hr{display:block;color:inherit;text-decoration:none;border-radius:10px}a.hr:ho
 .att{border-bottom:1px solid var(--line)}.att summary{display:flex;gap:.7rem;align-items:baseline;padding:.75rem 0;cursor:pointer;list-style:none;font-weight:500;line-height:1.4}.att summary::-webkit-details-marker{display:none}
 .att summary .chip{flex:none;min-width:4.4rem;text-align:center;padding:.18rem .55rem;font-size:.72rem}.att summary:after{content:"▸";margin-left:auto;color:var(--muted);transition:transform .15s}.att[open] summary:after{transform:rotate(90deg)}
 .att>div{padding:0 0 .9rem;color:var(--tiptext);font-size:.9rem;line-height:1.55}
+
+/* Inden nytår */
+#yeBox{border-color:color-mix(in srgb,var(--amber) 45%,var(--line))}
+#yeBox .att summary small{display:block;color:var(--muted);font-size:.85rem;font-weight:400}
+#yeBox .att.done summary>span:last-child{opacity:.6}
+#yeBox .att p{margin:.6rem 0}#yeOut>.muted{margin:.8rem 0 0}
