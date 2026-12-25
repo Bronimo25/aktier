@@ -188,7 +188,8 @@ function aiResult(ai,cfg){
   const before=eq.filter(e=>c.live&&e.d<c.live).pop()||eq[0],end=eq[eq.length-1],won=trades.filter(t=>t.pnl!=null);
   return{ok:false,scale:f,equity:eq,trades,stats:{live:eq.length>1&&end!==before?end.v/before.v-1:null,maxDD:dd,trades:trades.length,winRate:won.length?won.filter(t=>t.pnl>0).length/won.length:null,fees:trades.reduce((s,t)=>s+t.fee,0)*f,divs:ai.log.flatMap(l=>l.udbytte||[]).reduce((s,x)=>s+x.value,0)*f}}}
 
-/* Er noget gået i stå? Svarer med en liste af advarsler. Kurser hentes tirsdag-lørdag kl. 05.30 UTC, og AI-agenten er færdig senest kl. 9 UTC. */
+/* Er noget gået i stå? Svarer med en liste af advarsler. Kurser hentes tirsdag-lørdag kl. 05.30 UTC, og AI-agenten er færdig senest kl. 9 UTC.
+   now er tidspunktet, hvor data blev hentet. Ellers ser en side, der har ligget åben natten over, sine egne gamle kurser som en fejl. */
 function paperHealth({list,ais,now}){
   const out=[],t=now.getTime(),H=36e5,due=(h,m)=>{const x=new Date(t);x.setUTCHours(h,m,0,0);while(x.getTime()>t||[0,1].includes(x.getUTCDay()))x.setUTCDate(x.getUTCDate()-1);return x.getTime()};
   const dt=s=>new Date(s).toLocaleString('da-DK',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),L=list.filter(u=>(u.bars||[]).length);
@@ -197,7 +198,7 @@ function paperHealth({list,ais,now}){
   if(Date.parse(newest)<due(6,30)-H)out.push(`Kurserne er ikke hentet siden ${dt(newest)}. Agenterne handler ikke, før de er tilbage.`);
   else{const old=L.filter(u=>Date.parse(top)-Date.parse(u.bars[u.bars.length-1][0])>7*864e5||Date.parse(newest)-Date.parse(u.updated_at)>3*864e5);
     if(old.length)out.push(`${old.length===1?'En aktie':old.length+' aktier'} får ikke nye kurser: ${old.slice(0,5).map(u=>u.name).join(', ')}${old.length>5?' m.fl.':''}.`)}
-  for(const ai of ais||[]){const last=[...ai.log].reverse().find(l=>l.fejl||l.syn),full=L.map(u=>{const b=u.bars;return b[b.length-1][0]<day?b[b.length-1][0]:(b[b.length-2]||[''])[0]}).sort().pop();
+  for(const ai of ais||[]){const last=[...ai.log].reverse().find(l=>l.fejl||l.syn),full=paperReady(L,day);
     if(ai.venter&&t-Date.parse(ai.updated_at)>4*H)out.push(`${ai.name} har ventet på svar siden ${dt(ai.updated_at)}.`);
     else if(!ai.aktiv)continue;
     else if(!ai.venter&&ai.state.last<full&&t-Date.parse(newest)>3.75*H)out.push(`${ai.name} har ikke kørt efter de seneste kurser.`);
