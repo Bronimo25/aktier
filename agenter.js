@@ -52,16 +52,30 @@ async function addTrial(row){const{data,error}=await sb.from('aktie_forsoeg').in
 async function saveState(k){const{error}=await sb.from('aktie_state').upsert({key:k,value:PS[k]===undefined?null:PS[k],updated_at:new Date().toISOString()});
   BronimoSheet.toast(error?'Kunne ikke gemme: '+error.message:'Gemt',4000)}
 
+let lastLoad=0,loading=null;
+const load=()=>loading||(loading=fetchData().finally(()=>{loading=null}));
+async function fetchData(){
+  const uid=userId,at=Date.now();
+  const[a,s,t,r,st,h,o,un,x,tr]=await Promise.all([fetchAll('aktie_accounts','*','created_at'),fetchAll('aktie_securities','*','isin'),fetchAll('aktie_transactions','*','booking_date,nordnet_id'),fetchAll('aktie_rules','*','key'),
+    sb.from('aktie_state').select('key,value').then(r=>{if(r.error)throw r.error;return r.data}),loadHist(),loadOhlc(),loadUniverse(),loadAi(),loadTrials()]);
+  if(uid!==userId)return;
+  // Mangler en del, siden allerede har, beholdes de gamle tal samlet til næste forsøg
+  if(universe.length&&!un.length||Object.keys(ais).length&&!Object.keys(x).length)throw new Error('ikke alt blev hentet');
+  accounts=a;secs=Object.fromEntries(s.map(x=>[x.isin,x]));txs=t;rules=groupRules(r);PS=Object.fromEntries(st.map(r=>[r.key,r.value]));
+  hist={};h.forEach(r=>(hist[r[0]]=hist[r[0]]||[]).push({d:r[1],p:+r[2]}));ohlc=o;universe=un;ais=x;trials=tr;results=null;clearCalc();lastLoad=at;ready=true}
 async function boot(){
   try{
-    const[a,s,t,r,st,h,o,un,x,tr]=await Promise.all([fetchAll('aktie_accounts','*','created_at'),fetchAll('aktie_securities','*','isin'),fetchAll('aktie_transactions','*','booking_date,nordnet_id'),fetchAll('aktie_rules','*','key'),
-      sb.from('aktie_state').select('key,value').then(r=>{if(r.error)throw r.error;return r.data}),loadHist(),loadOhlc(),loadUniverse(),loadAi(),loadTrials()]);
-    accounts=a;secs=Object.fromEntries(s.map(x=>[x.isin,x]));txs=t;rules=groupRules(r);PS=Object.fromEntries(st.map(r=>[r.key,r.value]));
-    hist={};h.forEach(r=>(hist[r[0]]=hist[r[0]]||[]).push({d:r[1],p:+r[2]}));ohlc=o;universe=un;ais=x;trials=tr;clearCalc();ready=true;
+    await load();
     // Første gang: et år tilbage som afprøvning, og live-start fra i dag
-    if(!PS.paper){PS.paper=freshPaper();saveState('paper')}
+    if(ready&&!PS.paper){PS.paper=freshPaper();saveState('paper')}
   }catch(e){console.error(e);$('status').textContent='Kunne ikke hente data: '+(e.message||e)}
   route()}
+/* Kommer du tilbage til siden efter mere end 10 minutter, hentes nye tal, ligesom på forsiden. Skriver du i et felt, tegnes siden først om bagefter. */
+async function refresh(){
+  if(document.visibilityState!=='visible'||!booted||!ready||Date.now()-lastLoad<6e5)return;
+  try{await load()}catch(e){console.warn('opdatering',e);return}
+  const f=document.activeElement;if(f&&/INPUT|SELECT|TEXTAREA/.test(f.tagName)&&f.closest('.panel'))f.addEventListener('blur',()=>setTimeout(render,0),{once:true});else render()}
+document.addEventListener('visibilitychange',refresh);window.addEventListener('pageshow',e=>{if(e.persisted)refresh()});
 
 /* ---------- Papirhandel ---------- */
 const AI={ai:{name:'AI-agent',text:'Læser kurser, nyheder og regnskaber hver handelsdag og beslutter selv. Falske penge, højst 10 % i hver aktie og højst 5 ordrer om dagen.'},
@@ -155,7 +169,7 @@ function flowHtml(){
 
 /* ---------- Overblik ---------- */
 function renderPaper(){
-  $('health').innerHTML=paperHealth({list:universe,ais:Object.values(ais).filter(a=>a.state).map(a=>({...a,name:AI[a.agent].name})),now:new Date()}).map(w=>`<div class="tip bad"><div><b>Noget er gået i stå</b>${esc(w)}</div></div>`).join('');
+  $('health').innerHTML=paperHealth({list:universe,ais:Object.values(ais).filter(a=>a.state).map(a=>({...a,name:AI[a.agent].name})),now:new Date(lastLoad)}).map(w=>`<div class="tip bad"><div><b>Noget er gået i stå</b>${esc(w)}</div></div>`).join('');
   if(!results)runAll();const{R}=results,ref=results.ref,old=per==='all';if(!ref){$('status').textContent=Object.values(R)[0].why;return}
   const cfg=paperCfg(PS.paper),live=cfg.live,last=results.upTo,V=okAgents().map(view),ix=indexView(),I=ix&&ix.ret,D=V.filter(x=>x.ret!=null).sort((a,b)=>b.ret-a.ret),days=Math.max(0,ref.equity.filter(e=>e.d>=live).length-1);
   $('status').textContent=`Kurser fra ${short(last)} · næste AI-analyse ${nextRun()}`;

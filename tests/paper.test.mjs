@@ -126,6 +126,11 @@ test('alarm: gamle kurser, stille aktie og AI-agent, der hænger', () => {
   assert.match(h({ list: ok, ais: [ai({ log: [{ d: '2026-12-22', fejl: 'Nej' }] })] }, '2026-12-23T12:00:00Z')[0], /Nej/);
   assert.deepEqual(h({ list: ok, ais: [ai({ aktiv: false, log: [{ d: '2026-12-22', fejl: 'Nej' }] })] }, '2026-12-23T12:00:00Z'), []);
   assert.equal(h({ list: [], ais: [] }, '2026-12-23T12:00:00Z').length, 1);
+  // Delvis helligdag: kun et mindretal af børserne har åbent, så AI-agenten venter med rette. Har de fleste kurser, skal den have kørt.
+  const bars = (n, a, b) => Array.from({ length: n }, () => ({ name: 'A', updated_at: '2026-12-23T05:30:20Z', bars: [[a, 1, 1, 1, 1], [b, 1, 1, 1, 1]] })), open = (n) => bars(n, '2026-12-21', '2026-12-22'), closed = (n) => bars(n, '2026-12-18', '2026-12-21');
+  const late = ai({ state: { last: '2026-12-21' } });
+  assert.deepEqual(h({ list: [...open(2), ...closed(3)], ais: [late] }, '2026-12-23T12:00:00Z'), []);
+  assert.match(h({ list: [...open(3), ...closed(2)], ais: [late] }, '2026-12-23T12:00:00Z')[0], /ikke kørt/);
 });
 
 test('gemte rækker: kun fra live-start og kun dage med færdige kurser', () => {
